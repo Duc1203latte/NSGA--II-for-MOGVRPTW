@@ -42,6 +42,7 @@ Ba mục tiêu này xung đột nhau nên đầu ra không phải một lời gi
 | 2 | 12/11 – 18/11 | Bốn nhánh cải tiến | 3 | xong, merge vào `main` 26–27/11 |
 | 3 | 19/11 – 25/11 | Merge, ablation, tuning | 3 | xong (27/11), xem mục "Kết quả giai đoạn 3" |
 | 4 | 26/11 – 2/12 | Chạy đầy đủ, báo cáo, slide | 4 | thí nghiệm và hình xong (27/11), xem mục "Kết quả giai đoạn 4"; báo cáo, slide đang làm |
+| Thêm | 30/11 – 5/12 | Làm thêm sau giai đoạn 4 (hạn nộp nới tới 5/12) | 4 | đang làm, xem mục "Làm thêm sau giai đoạn 4" ở cuối file |
 
 ## Phân công
 
@@ -949,3 +950,140 @@ python -m src.runner analyze --exp tv2_ls --instance C102-25
 - Sửa gì liên quan đến decoder thì chạy `pytest tests/test_decoder.py` trước khi push.
 - Báo kết quả luôn dựa trên 10 run, kèm trung bình và độ lệch chuẩn. Khi so hai cấu hình thì dùng
   cùng bộ seed và kiểm định Wilcoxon rank-sum.
+
+## Làm thêm sau giai đoạn 4 (30/11 – 5/12)
+
+Hạn nộp được nới tới 5/12, nên nhóm làm thêm một số hướng cải thiện. Mỗi người có **một việc chính** và
+**một thử nghiệm thêm**. Mọi ý dưới đây đều xuất phát từ kết quả nhóm đã chạy: dòng "Căn cứ" ghi rõ số liệu
+nào dẫn tới ý đó. Không đặt mục tiêu "phải thắng": thử mà không tốt hơn thì vẫn ghi lại kết quả.
+
+| Thành viên | Việc chính | Thử nghiệm thêm |
+|---|---|---|
+| TV1 | phân tích, viết báo cáo | độ bền của lời giải khi thời gian chạy bị lệch |
+| TV2 | local search giữa các xe | local search một lần ở cuối, như polish |
+| TV3 | lai ghép giữ nguyên tuyến | archive lớn hơn quần thể |
+| TV4 | vận tốc thay đổi theo giờ trong ngày | chạy DP định kỳ trong quá trình tiến hoá |
+
+### Quy tắc chung
+
+- Mỗi ý có **một cờ trong `config.yaml`, mặc định tắt**. Tắt cờ phải ra **đúng** kết quả cũ với cùng seed,
+  giống quy tắc ở giai đoạn 2.
+- **Đổi thuật toán** (việc của TV2, TV3 và các thử nghiệm thêm): so với **cấu hình cuối I+D+P** (không phải
+  baseline), cùng bộ seed (20 seed ở 200 thế hệ, hoặc 10 seed ở 1000 thế hệ), kiểm định Wilcoxon. Luôn báo kèm
+  **số lần đánh giá và thời gian chạy**, để không lặp lại trường hợp local search: thắng khi so cùng số thế hệ
+  nhưng thua khi so cùng chi phí.
+- **Đổi mô hình** (việc của TV4): chạy ở **thí nghiệm riêng** (`--exp` riêng), thêm khoá mới vào `MODEL_KEYS`
+  trong `src/runner.py`. Không thay kết quả chính, vì kết quả chính là mô hình bài báo, dùng để so với bài báo.
+- Code mới có test riêng; sửa gì đụng tới decoder thì chạy `pytest tests/test_decoder.py`.
+
+### TV1: phân tích và báo cáo
+
+**Việc chính.**
+
+1. **Nói rõ rằng bài toán gốc thực chất chỉ có khoảng hai chiều.**
+   Căn cứ: với vận tốc cố định, f2 = 0.679 kg/km × tổng km, tức chỉ là một phần của f1 (F1 và F3 cũng tỉ lệ
+   với km). Tương quan f1–f2 trên front baseline là 0.60–0.98 ở 25 và 50 khách, 0.93 trên case29; ở 100 khách
+   gần 0 chỉ vì tiền phạt sai giờ F4 lấn át f1 (mục "Kết quả baseline giai đoạn 1"). Khi TV4 làm xong vận tốc
+   theo giờ, đặt hai con số "trước và sau" cạnh nhau.
+2. **Ghi các lỗi của bài Wang 2026** (bài mở rộng của cùng nhóm tác giả, xem "Tài liệu tham khảo thêm" bên dưới):
+   công thức khí thải vẫn dùng v³ như bài gốc; Table 5 có số của hai biến thể trùng y hệt cột NSGA-III và NSGA-II
+   ở Table 8; cùng thuật toán mà Table 6 và Table 9 cho số khác nhau; Table 14 thiếu khách 9 (tuyến 2 đúng ra là
+   0-17-29-9-0, dài 54.28 km); Table 15 cột độ dài bị lệch dòng từ tuyến 8. Table 16 khớp hoàn toàn với dữ liệu
+   case29 của nhóm.
+3. Sau khi TV4 xong: kiểm tra I+D+P còn tốt hơn baseline trên mô hình vận tốc theo giờ không.
+
+**Thử nghiệm thêm: độ bền của lời giải.**
+
+- *Ý tưởng:* giữ nguyên bộ tuyến của các lời giải trên front cuối (lấy từ `results/`, không chạy lại thuật
+  toán), mô phỏng nhiều lần với thời gian chạy và thời gian dỡ hàng lệch ngẫu nhiên, rồi đo chi phí, mức hài lòng
+  và tỉ lệ khách bị giao muộn.
+- *Căn cứ:* mọi kết quả hiện tại tính với thời gian cố định. Lời giải chi phí nhỏ nhất trên case29 dùng đúng
+  8 xe, bằng số xe tối thiểu theo tải trọng (hình f04), tức lịch giao không có chỗ dư.
+- *Câu hỏi:* lời giải rẻ nhất có phải mong manh nhất không; front của I+D+P có kém bền hơn baseline không.
+
+### TV2: local search giữa các xe
+
+**Việc chính: local search thao tác trực tiếp trên bộ tuyến**, chuyển hoặc đổi khách giữa hai xe (relocate,
+swap, 2-opt\*), thay vì chỉ đảo thứ tự trong một tuyến như cải tiến L hiện tại.
+
+- *Căn cứ:* bản `reject` của L bị loại 71–88% bước đi, vì nối tuyến lại rồi cắt lại thì ra bộ tuyến khác. So cùng
+  chi phí (thí nghiệm `eqcost`), L đứng riêng thua baseline chạy thêm thế hệ, ΔHV −0.16 đến −0.25. L hiện chỉ sửa
+  bên trong một tuyến; chưa có toán tử nào chia lại khách giữa các xe.
+
+**Thử nghiệm thêm: local search một lần ở cuối, như cách polish làm.**
+
+- *Ý tưởng:* không chạy L ở mọi thế hệ, chỉ chạy một lần trên quần thể cuối.
+- *Căn cứ:* L chạy mọi thế hệ tốn 3.4–7.8 lần số lần đánh giá của baseline. P chỉ chạy một lần ở cuối, tốn thêm
+  khoảng 5% số lần đánh giá, và tăng HV ở mọi seed. Trong ablation, bỏ L khỏi tổ hợp vẫn làm HV giảm, tức L vẫn tìm
+  được cải thiện; vấn đề nằm ở chi phí.
+- *Câu hỏi:* có giữ được phần lợi của L mà bỏ được phần chi phí không.
+
+### TV3: lai ghép giữ nguyên tuyến
+
+**Việc chính: lai ghép theo tuyến**, ví dụ BCRC (best cost route crossover): con nhận nguyên một số tuyến của
+cha mẹ, rồi chèn các khách còn lại.
+
+- *Căn cứ:* OX thắng OBX rõ rệt (HV C102-25 0.890 so với 0.542; R201-50 0.980 so với 0.401; mục "Thí nghiệm:
+  chọn toán tử lai ghép và đột biến"). Lý do nhóm đã nêu là OX giữ nguyên một đoạn liền của cha mẹ. Lai ghép theo
+  tuyến giữ cấu trúc ở mức cả tuyến. Đây là giả thuyết suy từ kết quả đó, thí nghiệm sẽ trả lời.
+
+**Thử nghiệm thêm: archive lớn hơn quần thể.**
+
+- *Ý tưởng:* bật archive mà TV3 đã viết, với sức chứa lớn hơn `n_pop` (ví dụ 160 hoặc 240); kết quả cuối lấy từ
+  archive.
+- *Căn cứ:* với I+D+P (1000 thế hệ), front trước bước polish gần như lấp đầy quần thể: case29 trung bình 77.8/80,
+  R201-50 65.6, R201-100 63.1; cả sáu instance đã đo đều có run đạt đủ 80/80. Khi đó mỗi thế hệ thuật toán phải
+  bỏ bớt lời giải không bị trội chỉ vì hết chỗ. Archive cùng sức chứa 80 thì không đổi gì (mục "Kết quả giai đoạn
+  3"); sức chứa lớn hơn chưa được thử.
+- *Câu hỏi:* giữ thêm lời giải có làm front đầy đủ hơn không, nhất là trên case29.
+
+### TV4: vận tốc thay đổi theo giờ trong ngày
+
+**Việc chính: cho vận tốc phụ thuộc giờ**, theo hàm θ(t) của bài Wang 2026 (trời nắng): v = (1 − θ(t)) × 40 km/h,
+khoảng 40 km/h lúc 6:00, 22 km/h lúc 8:00, 30 km/h lúc 12:00.
+
+- *Căn cứ:* với vận tốc cố định, f2 trùng với số km (mục TV1 ở trên). Theo công thức MEET đã sửa, hệ số phát thải
+  là 679 g/km ở 40 km/h nhưng 1033 g/km ở 22 km/h. Khi vận tốc đổi theo giờ, cùng một quãng đường chạy giờ cao điểm
+  thải nhiều hơn, trong khi f1 không đổi (F1 của bài gốc không phụ thuộc vận tốc), nên f2 trở thành mục tiêu riêng.
+  Bài Wang 2026 dùng đúng dữ liệu case29 của nhóm.
+- *Cách làm gợi ý:*
+  - Gom việc tính "đi từ i sang j, xuất phát lúc t, thì đến lúc nào và thải bao nhiêu" vào **một hàm**. Ba chỗ
+    đang tự tính giờ đến bằng `c / v` phải cùng gọi hàm đó: `evaluate_routes_detail`, `split_capacity_time` và
+    trạng thái tuyến trong `dp_split`. `local_search` chấm qua decoder nên tự theo, không phải sửa.
+  - Chia ngày thành các ô ngắn (ví dụ 15 phút), trong mỗi ô vận tốc cố định; chặng nào vắt qua nhiều ô thì tính
+    từng đoạn. Cách này đảm bảo xe xuất phát muộn hơn không bao giờ đến sớm hơn, và tính tay kiểm được.
+  - Giữ nguyên f1, f2, f3 của bài gốc và các chỉnh sửa ở mục 3 của nhóm; chỉ thay vận tốc.
+  - Làm case29 trước (giờ là giờ thật, xe rời kho 6:00). Solomon cần tự quy ước phút 0 ứng với mấy giờ, nên để sau.
+  - Chạy baseline và I+D+P (20 seed ở 200 thế hệ, 10 seed ở 1000 thế hệ). Đo tương quan f1–f2 (hiện là 0.93),
+    và xem lời giải ít khí thải có né giờ cao điểm không.
+- *Các bước tiếp theo, nếu còn thời gian:*
+  - **Cho xe chọn giờ xuất phát.** Căn cứ: lời giải hài lòng lớn nhất trên case29 mất điểm vì đúng 2 khách bị
+    xe đến trước giờ mở khung (xe rời kho 6:00, khung của họ mở 7:30 và 8:00), nên f3 = 0.931 (hình f05).
+  - Kịch bản thời tiết khác (mưa, sương mù): chỉ đổi bảng θ trong config.
+
+**Thử nghiệm thêm: chạy DP định kỳ trong quá trình tiến hoá.**
+
+- *Ý tưởng:* hiện có hai thái cực: polish (DP một lần ở cuối) và `every_eval` (DP ở mọi lần chấm). Thử mức ở
+  giữa: DP mỗi N thế hệ, hoặc chỉ cho cá thể thuộc front 1.
+- *Căn cứ:* trên RC201-100, `every_eval` hơn polish +0.061 HV, p = 0.055 (gần có ý nghĩa), nhưng tốn khoảng 9
+  lần thời gian của polish (`docs/ablation_results.md` mục 7).
+- *Câu hỏi:* có mức nào giữ được phần lợi của `every_eval` với chi phí gần polish không.
+
+### Lịch gợi ý
+
+| Ngày | Việc |
+|---|---|
+| 30/11 – 3/12 | code, test, chạy thí nghiệm |
+| 4/12 | gửi kết quả cho TV1 đưa vào báo cáo (bảng HV, p-value, số lần đánh giá, thời gian) |
+| 5/12 | nộp |
+
+### Tài liệu tham khảo thêm
+
+- Wang, J.; Huang, W.; Liu, C.; Dong, G.; Yuan, F.; Yang, Y.; Ma, Y. *Multi-Objective Optimization for the
+  Time-Dependent Green Vehicle Routing Problem with Time Windows*. Sustainability 2026, 18, 5319.
+  https://doi.org/10.3390/su18115319. Cùng nhóm tác giả với bài gốc; thêm vận tốc phụ thuộc giờ và thời tiết;
+  dùng lại case 29 điểm.
+- Gao, Z.; Xu, X.; Hu, Y.; Wang, H.; Zhou, C.; Zhang, H. *Based on Improved NSGA-II Algorithm for Solving
+  Time-Dependent Green Vehicle Routing Problem of Urban Waste Removal with the Consideration of Traffic
+  Congestion: A Case Study in China*. Systems 2023, 11, 173. https://doi.org/10.3390/systems11040173. Bài toán
+  thu gom rác; có vận tốc hai mức theo giờ cao điểm và cho từng xe xuất phát vào giờ khác nhau.
