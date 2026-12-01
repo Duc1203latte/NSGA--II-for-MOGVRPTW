@@ -103,4 +103,57 @@ class LocalSearchHook:
         return r.perm, r.detail
 
 
-__all__ = ["smart_initial_population", "reference_scales", "LocalSearchHook", "to_min_vector"]
+class RouteLSHook:
+    """Local search trên bộ tuyến (route_ls.py) cho NSGA-II, dùng cho cả hai cờ:
+    `route_ls` (mỗi con sau đột biến, xác suất p_ls) và `final_ls` (một lần trên front cuối, gọi `improve`).
+
+    ``decode(perm, metadata) -> dict`` là chính evaluator chấm con (evaluate_detail hoặc evaluate_dp),
+    chỉ dùng để lấy bộ tuyến ban đầu. ``scales`` tính một lần (reference_scales), không RNG.
+    """
+
+    def __init__(self, params, inst: Instance, decode: DetailEvaluator, scales: Sequence[float] | None):
+        from src.improvements.route_ls import parse_route_ls_params
+        self.params = parse_route_ls_params(params)
+        self.inst, self.decode = inst, decode
+        self.scales = None if scales is None else np.asarray(scales, float)
+        if self.params.acceptance == "weighted" and self.scales is None:
+            raise ValueError("acceptance='weighted' cần scales (dùng reference_scales)")
+        self.counters = LSCounters()
+
+    @classmethod
+    def from_config(cls, params, inst: Instance, decode: DetailEvaluator,
+                    baseline_detail_fn: Callable[[list[int]], dict] | None = None) -> "RouteLSHook":
+        """``baseline_detail_fn(perm)`` tính scales; mặc định ``decode(perm, None)``. Với DP every_eval
+        phải truyền decoder gốc, vì decode của con cần trọng số DP."""
+        from src.improvements.route_ls import parse_route_ls_params
+        p = parse_route_ls_params(params)
+        fn = baseline_detail_fn or (lambda q: decode(q, None))
+        scales = reference_scales(inst, fn) if p.acceptance == "weighted" else None
+        return cls(p, inst, decode, scales)
+
+    def improve(self, routes, rng: np.random.Generator):
+        """Một lần local search trên bộ tuyến (không bốc p_ls)."""
+        from src.improvements.route_ls import improve_routes
+        self.counters.n_ls_triggered += 1
+        return improve_routes(routes, self.inst, rng, self.params, scales=self.scales,
+                              counters=self.counters)
+
+    def __call__(self, perm: Sequence[int], rng: np.random.Generator, metadata=None):
+        """Trả (hoán vị, bộ tuyến | None, detail | None).
+        - LS không kích hoạt: (perm, None, None), caller chấm như cũ;
+        - kích hoạt nhưng không bước nào được nhận: (perm, None, detail decode), caller dùng lại detail;
+        - có bước được nhận: (hoán vị nối các tuyến, bộ tuyến mới, detail chính thức của bộ tuyến đó).
+        Lần decode ban đầu tính vào n_real_model_evals (thay cho lần chấm chính thức của con)."""
+        self.counters.n_ls_calls += 1
+        if rng.random() >= self.params.p_ls:
+            return list(perm), None, None
+        d0 = self.decode(list(perm), metadata)
+        self.counters.n_real_model_evals += 1
+        r = self.improve(d0["routes"], rng)
+        if not r.accepted:
+            return list(perm), None, d0
+        return [c for route in r.routes for c in route], r.routes, r.detail
+
+
+__all__ = ["smart_initial_population", "reference_scales", "LocalSearchHook", "RouteLSHook",
+           "to_min_vector"]

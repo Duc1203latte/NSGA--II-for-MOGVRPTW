@@ -83,6 +83,10 @@ def front_points(res: dict) -> np.ndarray:
 def solution_detail(res: dict, i: int, inst, cfg: dict) -> dict:
     """Bộ tuyến của cá thể i. Cá thể do polish sinh ra (W không NaN) cắt tuyến bằng DP."""
     perm = [int(x) for x in res["pop"][i]]
+    R = res.get("R")                     # TV2 route_ls/final_ls: lời giải mang bộ tuyến riêng
+    if R is not None and R[i] is not None:
+        from src.decoder import evaluate_routes_detail
+        return evaluate_routes_detail(R[i], inst)
     W = res.get("W")
     if W is None or np.isnan(W[i]).all():
         return evaluate_detail(perm, inst)

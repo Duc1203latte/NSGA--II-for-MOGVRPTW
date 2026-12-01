@@ -50,6 +50,72 @@ def local_search_children(children: list[np.ndarray], ls, rng: np.random.Generat
                                                 None if W is None else W[todo], scales)
     return F, CV, len(todo) + ls.counters.n_real_model_evals - real0
 
+def route_ls_children(children: list[np.ndarray], hook, rng: np.random.Generator, inst: Instance,
+                      W: np.ndarray | None, scales: np.ndarray | None
+                      ) -> tuple[np.ndarray, np.ndarray, list, int]:
+    """--- TV2 route_ls. Như local_search_children, nhưng con được cải thiện giữ bộ tuyến mới (R[k]) và
+    được chấm bằng chính bộ tuyến đó. Trả F, CV, R (None = cắt tuyến bằng decoder) và số lần đánh giá
+    (decode ban đầu + mọi ứng viên + lần chấm chính thức của bộ tuyến mới)."""
+    cnt = hook.counters
+    c0 = cnt.n_real_model_evals + cnt.n_ls_candidate_evals
+    F, CV, R, todo = np.empty((len(children), 3)), np.zeros(len(children)), [None] * len(children), []
+    for k, c in enumerate(children):
+        perm, R[k], d = hook(c.tolist(), rng, None if W is None else {"dp_weights": W[k]})
+        children[k] = np.array(perm, dtype=c.dtype)
+        if d is None:
+            todo.append(k)
+        else:
+            F[k], CV[k] = objective_row(d, inst)
+    if todo:
+        F[todo], CV[todo] = evaluate_population([children[k] for k in todo], inst,
+                                                None if W is None else W[todo], scales)
+    return F, CV, R, len(todo) + cnt.n_real_model_evals + cnt.n_ls_candidate_evals - c0
+
+def final_route_ls(pop: list[np.ndarray], F: np.ndarray, CV: np.ndarray, W: np.ndarray | None,
+                   R: list, front: np.ndarray, inst: Instance, hook, rng: np.random.Generator,
+                   dp_params: dict | None) -> dict:
+    """--- TV2 final_ls. Chạy local search trên bộ tuyến một lần cho mỗi lời giải của front cuối (sau polish
+    nếu có), thêm các lời giải được cải thiện vào cuối, bỏ hàng trùng (F, CV) như polish, rồi lấy front mới.
+    Bộ tuyến ban đầu: R[i] nếu có, DP với W[i] nếu lời giải do polish sinh ra, ngược lại decoder."""
+    from src.improvements.route_ls import flatten
+    dp_scales = None
+    cnt = hook.counters
+    c0 = cnt.n_real_model_evals + cnt.n_ls_candidate_evals
+    new_pop, new_F, new_CV, new_R = [], [], [], []
+    for i in front:
+        perm = [int(x) for x in pop[i]]
+        if R[i] is not None:
+            routes = R[i]
+        elif W is not None and not np.isnan(W[i]).all():
+            from src.improvements.dp_split import evaluate_dp, objective_scales
+            if dp_scales is None:
+                dp_scales = objective_scales(inst, dp_params["g3_scale"])
+            routes = evaluate_dp(perm, inst, W[i], dp_scales)["routes"]
+            cnt.n_real_model_evals += 1
+        else:
+            routes = evaluate_detail(perm, inst)["routes"]
+            cnt.n_real_model_evals += 1
+        r = hook.improve(routes, rng)
+        if r.accepted:
+            new_pop.append(np.array(flatten(r.routes), dtype=np.asarray(pop[i]).dtype))
+            row, cv = objective_row(r.detail, inst)
+            new_F.append(row)
+            new_CV.append(cv)
+            new_R.append(r.routes)
+    n_calls = cnt.n_real_model_evals + cnt.n_ls_candidate_evals - c0
+    if not new_pop:
+        return {"pop": pop, "F": F, "CV": CV, "W": W, "R": R, "front": front, "n_calls": n_calls}
+    pool_pop, pool_R = list(pop) + new_pop, list(R) + new_R
+    pool_F, pool_CV = np.vstack([F, np.array(new_F)]), np.concatenate([CV, new_CV])
+    pool_W = None if W is None else np.vstack([W, np.full((len(new_pop), 3), np.nan)])
+    _, uniq = np.unique(np.column_stack([pool_F, pool_CV]), axis=0, return_index=True)
+    uniq.sort()
+    F2, CV2 = pool_F[uniq], pool_CV[uniq]
+    rank, _ = rank_and_crowding(F2, CV2)
+    return {"pop": [pool_pop[i] for i in uniq], "F": F2, "CV": CV2,
+            "W": None if pool_W is None else pool_W[uniq], "R": [pool_R[i] for i in uniq],
+            "front": np.flatnonzero(rank == 0), "n_calls": n_calls}
+
 #Sắp xếp không trội
 def domination_matrix(F: np.ndarray, CV: np.ndarray) -> np.ndarray:
     no_worse = np.all(F[:, None, :] <= F[None, :, :], axis=2)
@@ -247,7 +313,7 @@ def polish_front(pop: list[np.ndarray], F: np.ndarray, CV: np.ndarray, inst: Ins
     new_pop, new_F, new_CV, new_W = [pool_pop[i] for i in uniq], pool_F[uniq], pool_CV[uniq], pool_W[uniq]
     rank, _ = rank_and_crowding(new_F, new_CV)
     return {"pop": new_pop, "F": new_F, "CV": new_CV, "W": new_W,
-            "front": np.flatnonzero(rank == 0), "n_calls": len(cand)}
+            "front": np.flatnonzero(rank == 0), "n_calls": len(cand), "idx": uniq}
 
 def check_config(cfg: dict) -> None:
     p = cfg["nsga2"]
@@ -315,6 +381,25 @@ def run(inst: Instance, cfg: dict, seed: int) -> dict:
         # DP (every_eval) được phép cắt lại tuyến; polish tiến hoá bằng split baseline nên vẫn kiểm drift
         ls = LocalSearchHook.from_config({**imp, "dp_split": use_dp}, inst, ls_eval,
                                          baseline_detail_fn=lambda q: evaluate_detail(q, inst))
+    # --- TV2 route_ls / final_ls: local search trên bộ tuyến. Cá thể được cải thiện mang bộ tuyến riêng
+    # R[i] (None = cắt tuyến bằng decoder), R đi theo pop như W. Cờ tắt thì R = None, không dựng gì.
+    rls = R = None
+    if imp.get("route_ls", False) or imp.get("final_ls", False):
+        from src.improvements.tv2_hooks import RouteLSHook
+
+        def child_decode(perm, meta):
+            if use_dp:
+                from src.improvements.dp_split import evaluate_dp
+                return evaluate_dp(perm, inst, meta["dp_weights"], scales)
+            return evaluate_detail(perm, inst)
+        R = [None] * n_pop
+        if imp.get("route_ls", False):
+            if ls is not None:
+                raise ValueError("local_search và route_ls không bật cùng lúc")
+            if use_archive:
+                raise ValueError("route_ls chưa hỗ trợ archive: archive không giữ bộ tuyến của cá thể")
+            rls = RouteLSHook.from_config(imp["route_ls_params"], inst, child_decode,
+                                            baseline_detail_fn=lambda q: evaluate_detail(q, inst))
     F, CV = evaluate_population(pop, inst, W, scales)
     n_evals = n_pop
     history = []
@@ -341,7 +426,12 @@ def run(inst: Instance, cfg: dict, seed: int) -> dict:
         child_W = [] if use_dp else None
         children = make_offspring(pop, rank, crowd, cfg, pm, rng, W, rate_fn, child_W)
         W_child = np.array(child_W) if use_dp else None
-        if ls is None:
+        R_child = None
+        if rls is not None:  # --- TV2 route_ls: sau đột biến và trọng số DP, trước khi chấm
+            F_child, CV_child, R_child, n_child_evals = route_ls_children(children, rls, rng, inst,
+                                                                          W_child, scales)
+            n_evals += n_child_evals
+        elif ls is None:
             F_child, CV_child = evaluate_population(children, inst, W_child, scales)
             n_evals += len(children)
         else:  # --- TV2 local_search: sau đột biến và trọng số DP, trước khi chấm
@@ -365,6 +455,9 @@ def run(inst: Instance, cfg: dict, seed: int) -> dict:
         F, CV = F_all[keep], CV_all[keep]
         if use_dp:  # --- TV4 dp_split: W đi theo keep, luôn thẳng hàng với pop
             W = np.vstack([W, W_child])[keep]
+        if R is not None:  # --- TV2: bộ tuyến riêng đi theo keep
+            R_all = R + (R_child if R_child is not None else [None] * len(children))
+            R = [R_all[i] for i in keep]
 
     rank, _ = rank_and_crowding(F, CV, div)
     if use_archive:   # TV3: kết quả cuối là archive, không phải front của quần thể cuối
@@ -373,6 +466,8 @@ def run(inst: Instance, cfg: dict, seed: int) -> dict:
         history.append(F.copy())
         if use_dp:    # archive không giữ trọng số DP, nên W không còn thẳng hàng với pop
             W = None
+        if R is not None:  # chỉ final_ls tới được đây (route_ls + archive bị chặn), mọi R đều None
+            R = [None] * len(pop)
     else:
         history.append(F[rank == 0].copy())
         front = np.flatnonzero(rank == 0)
@@ -383,6 +478,15 @@ def run(inst: Instance, cfg: dict, seed: int) -> dict:
         pop, F, CV, W, front = pol["pop"], pol["F"], pol["CV"], pol["W"], pol["front"]
         n_evals += pol["n_calls"]
         n_dp_calls += pol["n_calls"]
+        if R is not None:
+            R_pool = R + [None] * pol["n_calls"]
+            R = [R_pool[i] for i in pol["idx"]]
+    fls = None
+    if imp.get("final_ls", False):  # --- TV2 final_ls: local search một lần trên front cuối, như polish
+        fls = RouteLSHook.from_config(imp["final_ls_params"], inst, lambda q, m: evaluate_detail(q, inst))
+        fin = final_route_ls(pop, F, CV, W, R, front, inst, fls, rng, imp.get("dp_split_params"))
+        pop, F, CV, W, R, front = fin["pop"], fin["F"], fin["CV"], fin["W"], fin["R"], fin["front"]
+        n_evals += fin["n_calls"]
     return {
         "pop": [x.tolist() for x in pop],
         "F": F,                     # cực tiểu: (f1, f2, 1 - f3)
@@ -404,4 +508,7 @@ def run(inst: Instance, cfg: dict, seed: int) -> dict:
         # --- TV2: thông tin thêm, không ảnh hưởng thuật toán
         "init_sources": init_sources,                       # nhãn nguồn quần thể đầu; None khi tắt
         "ls_counters": None if ls is None else {**ls.counters.as_dict(), "n_evals_total": n_evals},
+        "R": R,                     # bộ tuyến riêng thẳng hàng với pop (None = cắt bằng decoder/DP); None khi tắt
+        "route_ls_counters": None if rls is None else rls.counters.as_dict(),
+        "final_ls_counters": None if fls is None else fls.counters.as_dict(),
     }
