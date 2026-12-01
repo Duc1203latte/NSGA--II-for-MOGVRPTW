@@ -9,11 +9,13 @@ Cấu hình (I, L, D, P định nghĩa trong scripts/ablation.py):
     IDP_F5     IDP + final_ls với cả 5 toán tử (giữa xe và trong tuyến)
     ILDP       IDP + L cũ (local search trong tuyến mỗi thế hệ), để đặt cạnh
     IDP_eqR    IDP chạy thêm thế hệ cho cùng số lần đánh giá với IDP_R (so cùng chi phí)
+    IDP_eqTR   IDP chạy thêm thế hệ cho cùng thời gian chạy với IDP_R (đặt cạnh, thời gian có nhiễu)
 Tuning (seed 100-104) thêm các biến thể tham số, tiền tố t_.
 
     python -m scripts.tv2_extra_runs run --exp tv2x_tune --seeds 100-104 --configs tune
     python -m scripts.tv2_extra_runs run --exp tv2x_g200 --seeds 0-19 --configs IDP,IDP_R,IDP_F2,IDP_F5,ILDP
     python -m scripts.tv2_extra_runs eqcost --exp tv2x_g200 --seeds 0-19 --like IDP_R
+    python -m scripts.tv2_extra_runs eqtime --exp tv2x_g200 --seeds 0-19 --like IDP_R
     python -m scripts.tv2_extra_runs summarize tv2x_g200 --ref IDP
 
 Tổng hợp: results/<exp>/tv2x_summary.csv (một dòng mỗi instance x cấu hình): HV, IGD trung bình ± độ lệch
@@ -97,6 +99,24 @@ def eqcost(exp: str, like: str, seeds: list[int], workers: int) -> None:
     _pool(jobs, workers)
 
 
+def eqtime(exp: str, like: str, seeds: list[int], workers: int) -> None:
+    """IDP chạy số thế hệ ứng với cùng thời gian chạy trung bình của `like` (tỉ lệ thời gian so với IDP
+    200 thế hệ trên cùng instance, cùng lượt chạy). shortcut: thời gian đo khi máy chạy song song nên có
+    nhiễu; số lần đánh giá vẫn là thước đo chính, phép so này chỉ để đặt cạnh."""
+    base = load_config()
+    jobs = []
+    for name, n in INSTANCES:
+        root = results_root(base) / exp / f"{name}-{n}"
+        t = {c: np.mean([pickle.load(open(f, "rb"))["runtime_s"] for f in sorted((root / c).glob("seed_*.pkl"))])
+             for c in (like, "IDP")}
+        g = int(round(base["nsga2"]["n_gen"] * t[like] / t["IDP"]))
+        print(f"{name}-{n}: {like} {t[like]:.1f} s, IDP {t['IDP']:.1f} s -> IDP_eqT{like[4:]} {g} thế hệ",
+              flush=True)
+        cfg = apply_overrides(base, IDP + [f"nsga2.n_gen={g}"])
+        jobs += [(exp, name, n, f"IDP_eqT{like[4:]}", cfg, s) for s in seeds]
+    _pool(jobs, workers)
+
+
 def summarize(exp: str, ref: str) -> pd.DataFrame:
     base = load_config()
     rows = []
@@ -144,6 +164,11 @@ def main(argv: list[str] | None = None) -> None:
     e.add_argument("--seeds", required=True)
     e.add_argument("--like", required=True)
     e.add_argument("--workers", type=int, default=16)
+    t = sub.add_parser("eqtime")
+    t.add_argument("--exp", required=True)
+    t.add_argument("--seeds", required=True)
+    t.add_argument("--like", required=True)
+    t.add_argument("--workers", type=int, default=16)
     s = sub.add_parser("summarize")
     s.add_argument("exp")
     s.add_argument("--ref", default="IDP")
@@ -153,6 +178,8 @@ def main(argv: list[str] | None = None) -> None:
         run(a.exp, cfgs, parse_seeds(a.seeds), a.workers)
     elif a.cmd == "eqcost":
         eqcost(a.exp, a.like, parse_seeds(a.seeds), a.workers)
+    elif a.cmd == "eqtime":
+        eqtime(a.exp, a.like, parse_seeds(a.seeds), a.workers)
     else:
         summarize(a.exp, a.ref)
 
