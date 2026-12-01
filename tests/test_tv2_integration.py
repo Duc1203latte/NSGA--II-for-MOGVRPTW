@@ -237,3 +237,111 @@ def test_real_nsga2_with_tv2(name, n, label):
         # lần chấm nghiệm ban đầu trong LS thay cho lần chấm chính thức của con
         assert r1["n_evals"] == 16 * 4 + lc["n_real_model_evals"] - lc["n_ls_triggered"]
         assert lc["n_evals_total"] == r1["n_evals"]
+
+
+# ================================================================== TV2 làm thêm: route_ls, final_ls
+from src.decoder import evaluate_routes_detail  # noqa: E402
+
+
+def cfg_new(n_gen, n_pop, idp=True, **flags):
+    """I+D+P (cấu hình cuối, dp polish) hoặc baseline, cộng các cờ mới."""
+    c = real_cfg(n_gen, n_pop, init_smart=idp, diversity=idp, dp_split=idp, dp_mode="polish")
+    c["improvements"]["diversity_params"].update(density="sde", k=1, archive=False)
+    c["improvements"]["dp_split_params"]["polish_k"] = 4
+    for k in ("route_ls", "final_ls"):
+        c["improvements"][k] = flags.get(k, False)
+    return c
+
+
+def recheck(res, inst, cfg):
+    """Mỗi lời giải: hoán vị hợp lệ; F lưu lại == chấm lại từ R (bộ tuyến riêng), W (DP) hoặc decoder."""
+    from src.improvements.dp_split import evaluate_dp, objective_scales
+    sc = objective_scales(inst, cfg["improvements"]["dp_split_params"]["g3_scale"])
+    R, W = res["R"], res["W"]
+    for i, perm in enumerate(res["pop"]):
+        assert is_perm(perm, inst.n)
+        if R is not None and R[i] is not None:
+            assert [c for r in R[i] for c in r] == perm
+            d = evaluate_routes_detail(R[i], inst)
+        elif W is not None and not np.isnan(W[i]).all():
+            d = evaluate_dp(perm, inst, W[i], sc)
+        else:
+            d = evaluate_detail(perm, inst)
+        assert np.array_equal(res["F"][i], to_min_vector(d)), i
+
+
+def test_new_flags_off_untouched(monkeypatch):
+    from src.improvements import route_ls as rlm
+    monkeypatch.setattr(rlm, "improve_routes", lambda *a, **k: (_ for _ in ()).throw(AssertionError))
+    c = cfg_new(3, 12)
+    r = nsga2.run(load_instance("C102", 25, c), c, 0)
+    assert r["R"] is None and r["route_ls_counters"] is None and r["final_ls_counters"] is None
+
+
+@pytest.mark.parametrize("name,n", [("C102", 25), ("R201", 50), ("case29", 29)])
+@pytest.mark.parametrize("idp", [True, False])
+def test_route_ls_in_evolution(name, n, idp):
+    c = cfg_new(4, 16, idp=idp, route_ls=True)
+    c["improvements"]["route_ls_params"]["p_ls"] = 0.5
+    inst = load_instance(name, n, c)
+    r1, r2 = nsga2.run(inst, c, 2), nsga2.run(inst, c, 2)
+    assert r1["pop"] == r2["pop"] and np.array_equal(r1["F"], r2["F"]) and r1["R"] == r2["R"]
+    recheck(r1, inst, c)
+    rc = r1["route_ls_counters"]
+    assert rc["n_ls_calls"] == 16 * 4 and rc["n_ls_triggered"] > 0 and rc["n_ls_accepted"] > 0
+    # decode ban đầu thay cho lần chấm chính thức; cộng mọi ứng viên; polish chấm thêm n_pop * K
+    polish = 16 * 4 if idp else 0
+    assert r1["n_evals"] == (16 * 5 + polish + rc["n_real_model_evals"] + rc["n_ls_candidate_evals"]
+                             - rc["n_ls_triggered"])
+    assert (r1["CV"][r1["front"]] == 0).all()
+
+
+@pytest.mark.parametrize("name,n", [("C102", 25), ("RC201", 100)])
+@pytest.mark.parametrize("idp", [True, False])
+def test_final_ls_once_at_end(name, n, idp):
+    c = cfg_new(4, 16, idp=idp, final_ls=True)
+    inst = load_instance(name, n, c)
+    off = cfg_new(4, 16, idp=idp)
+    r0, r1 = nsga2.run(inst, off, 3), nsga2.run(inst, c, 3)
+    recheck(r1, inst, c)
+    fc = r1["final_ls_counters"]
+    assert fc["n_ls_triggered"] == len(r0["front"])               # mỗi lời giải của front cũ đúng một lần
+    assert r1["n_evals"] == r0["n_evals"] + fc["n_real_model_evals"] + fc["n_ls_candidate_evals"]
+    # front mới không kém front cũ: mỗi điểm cũ bị một điểm mới trội yếu
+    old, new = r0["F"][r0["front"]], r1["F"][r1["front"]]
+    for p_ in old:
+        assert np.any(np.all(new <= p_ + 1e-12, axis=1))
+    assert fc["n_ls_accepted"] > 0 and any(r1["R"][i] is not None for i in r1["front"])
+
+
+def test_route_ls_with_dp_every_eval():
+    c = real_cfg(3, 16, dp_split=True)
+    c["improvements"]["route_ls"] = True
+    c["improvements"]["route_ls_params"]["p_ls"] = 0.5
+    inst = load_instance("C102", 25, c)
+    r = nsga2.run(inst, c, 0)
+    from src.improvements.dp_split import evaluate_dp, objective_scales
+    sc = objective_scales(inst, c["improvements"]["dp_split_params"]["g3_scale"])
+    for i, perm in enumerate(r["pop"]):
+        d = (evaluate_routes_detail(r["R"][i], inst) if r["R"][i] is not None
+             else evaluate_dp(perm, inst, r["W"][i], sc))
+        assert np.array_equal(r["F"][i], to_min_vector(d))
+
+
+def test_route_ls_rejects_unsupported_combinations():
+    inst = load_instance("C102", 25)
+    c = cfg_new(2, 12, route_ls=True)
+    c["improvements"]["local_search"] = True
+    with pytest.raises(ValueError):
+        nsga2.run(inst, c, 0)
+    c = cfg_new(2, 12, route_ls=True)
+    c["improvements"]["diversity_params"]["archive"] = True
+    with pytest.raises(ValueError):
+        nsga2.run(inst, c, 0)
+
+
+def test_final_ls_with_archive_runs():
+    c = cfg_new(3, 12, final_ls=True)
+    c["improvements"]["diversity_params"]["archive"] = True
+    inst = load_instance("C102", 25, c)
+    recheck(nsga2.run(inst, c, 0), inst, c)
