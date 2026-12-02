@@ -4,7 +4,7 @@ tính giờ đến và tải trọng rồi ra 3 mục tiêu"""
 from __future__ import annotations
 import numpy as np
 from src.instance import Instance
-from src.speed import emission_factor_at, profile_of, travel
+from src.speed import emission_factor_at, profile_of, route_start, travel
 
 MINUTES_PER_HOUR = 60.0
 
@@ -46,13 +46,16 @@ def split_capacity_time(perm: list[int], inst: Instance) -> list[list[int]]:
     current: list[int] = []
     load, t, prev = 0.0, inst.depart_time, 0
     for c in perm:
+        if not current:   # tuyến chưa có khách: giờ rời kho có thể phụ thuộc khách đầu (depart_rule)
+            t = route_start(c, inst)
         arrive = travel(prev, c, t, inst)[0]          # cùng hàm với evaluate_routes_detail và dp_split
         over_capacity = load + inst.demand[c] > inst.capacity
         too_late = arrive > inst.tw_specified[c, 1]
         fleet_left = inst.fleet_size is None or len(routes) + 1 < inst.fleet_size
         if current and (over_capacity or (too_late and fleet_left)):
             routes.append(current)
-            current, load, t, prev = [], 0.0, inst.depart_time, 0
+            current, load, prev = [], 0.0, 0
+            t = route_start(c, inst)
             arrive = travel(0, c, t, inst)[0]
         current.append(c)
         load += inst.demand[c]
@@ -100,11 +103,13 @@ def evaluate_routes_detail(routes: list[list[int]], inst: Instance) -> dict:
     sat_sum = 0.0      # tổng W của mọi khách, dùng cho f3
     arrival = np.full(inst.n + 1, np.nan)  # giờ đến từng khách, ô 0 (kho) để trống
     route_lengths, route_loads = [], []
+    route_departs = []                           # giờ rời kho của từng tuyến
 
     for route in routes:
         load = float(inst.demand[route].sum())  # xe rời kho chở đủ hàng cho cả tuyến
         route_loads.append(load)
-        t = inst.depart_time                     # giờ xe rời điểm hiện tại
+        t = route_start(route[0], inst)          # giờ xe rời điểm hiện tại (kho: depart_rule)
+        route_departs.append(t)
         prev = 0                                 # điểm hiện tại, bắt đầu từ kho
         length = 0.0
 
@@ -156,6 +161,7 @@ def evaluate_routes_detail(routes: list[list[int]], inst: Instance) -> dict:
         "routes": routes,
         "route_lengths": route_lengths,
         "route_loads": route_loads,
+        "route_departures": route_departs,
         "arrival_times": arrival,
         "n_vehicles": len(routes),
         "satisfaction_time": inst.params["satisfaction_time"],

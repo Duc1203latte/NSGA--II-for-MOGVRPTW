@@ -24,6 +24,9 @@ speed_model:
   base_kmh: 40                # time_dependent: v(t) = (1 - theta(t)) * base_kmh (type constant dùng speed_kmh)
   bin_minutes: 15             # ngày chia thành các ô này; trong ô vận tốc không đổi = v tại GIỮA ô; chặng vắt
                               # qua nhiều ô thì lái từng đoạn (quy ước của nhóm, bài Wang không nêu; đảm bảo FIFO)
+  depart_rule: fixed          # fixed: mọi xe rời kho lúc depart_time (hành vi cũ)
+                              # latest_feasible: mỗi tuyến rời kho muộn nhất mà đến khách đầu không sau ETa, nhưng
+                              #   không sớm hơn depart_time (chỉ với time_dependent; vẫn forward-only nên DP chính xác)
   weather: sunny              # chọn bảng trong theta_breakpoints; thêm thời tiết khác chỉ cần thêm bảng
   day_start_hour: null        # Solomon: phút 0 ứng với mấy giờ trong ngày. null + time_dependent => báo lỗi.
                               # case29 dùng giờ thật (phút kể từ nửa đêm) nên bỏ qua khoá này

@@ -216,10 +216,157 @@ kho) của lời giải min f2 (xanh) và min f1 (cam). Phải: front (f1, f2) c
 giờ (xanh). Hai front nằm ở hai mức f2 khác hẳn, nên không so được hình dạng bằng mắt; số điểm front của hai mô
 hình trong seed này khác nhau (vận tốc hằng 7 điểm, f2 từ 201 đến 208 kg; theo giờ 41 điểm, f2 từ 254 đến 264 kg).
 
+## 6. Mở rộng: giờ rời kho muộn nhất (`depart_rule: latest_feasible`)
+
+**Luật.** Ở mục 1-5 mọi xe rời kho lúc `depart_time` = 6:00 (`fixed`, mặc định, kết quả không đổi từng bit so với
+trước). Với `latest_feasible` mỗi tuyến rời kho **muộn nhất sao cho đến khách đầu không sau ETa** (đầu khung kỳ
+vọng), nhưng không bao giờ sớm hơn `depart_time`; nếu rời đúng `depart_time` mà vẫn đến sau ETa thì rời lúc
+`depart_time`. Sau đó giờ đi tiếp tính như cũ. Giờ rời chỉ phụ thuộc khách đầu của tuyến, nên các số hạng của
+mỗi tuyến vẫn độc lập và cộng được, `dp_split` vẫn chính xác (có test vét cạn n ≤ 8). Luật dùng chung ở
+`evaluate_routes_detail`, `split_capacity_time` và trạng thái tuyến của `dp_split` (`src/speed.py: route_start`).
+
+**Đây là một luật xác định, không phải biến quyết định**: thuật toán không được chọn giờ rời. Luật này ưu tiên
+tránh đến sớm (giảm phạt F4 và tăng f3) mà không quan tâm khí thải, nên kết quả dưới đây phản ánh luật đó, không
+phải giờ rời tối ưu. Thí nghiệm `tdsp_late_g200` (seed 0-19, 200 thế hệ, baseline và IDP, case29, chạy bằng
+`--set speed_model.type=time_dependent --set speed_model.depart_rule=latest_feasible`). Thí nghiệm này là bài toán
+khác với `tdsp_g200` nên HV/IGD chỉ so được trong nó; f1, f2, f3 và tương quan so được trực tiếp.
+
+### 6.1 IDP so với baseline (trong `tdsp_late_g200`)
+
+| cấu hình | seed | HV | IGD | số điểm front | n_evals | thời gian chạy (s) |
+|---|---|---|---|---|---|---|
+| baseline | 20 | 0.4707 ± 0.1471 | 0.5189 ± 0.1357 | 18.5 ± 9.4 | 16,080 | 10.5 |
+| IDP | 20 | 0.9172 ± 0.1655 | 0.1830 ± 0.1033 | 41.6 ± 18.8 | 16,880 | 10.9 |
+
+Rank-sum IDP so với baseline: p(HV) = 0.0000, p(IGD) = 0.0000, p(số điểm front) = 0.0001.
+
+IDP hơn baseline rõ như ở mục 1 (HV và IGD của baseline thấp hơn nữa; chuẩn hoá chỉ trong thí nghiệm này).
+
+### 6.2 Tương quan f1–f2: cạnh số của rời 6:00
+
+| cấu hình | gộp: vận tốc hằng | gộp: theo giờ, rời 6:00 (fixed) | gộp: theo giờ, rời muộn nhất (late) | theo run: hằng | theo run: fixed | theo run: late |
+|---|---|---|---|---|---|---|
+| baseline | 0.944 | 0.919 | 0.176 | 0.917 ± 0.099 | 0.739 ± 0.428 | -0.580 ± 0.368 |
+| IDP | 0.957 | 0.925 | 0.170 | 0.727 ± 0.258 | 0.708 ± 0.410 | -0.729 ± 0.132 |
+
+- **Tương quan giảm mạnh:** theo front gộp 0.919 → 0.176 (baseline) và 0.925 → 0.170 (IDP); trung bình theo từng
+  run từ +0.7 xuống **âm**: −0.58 ± 0.37 (baseline) và −0.73 ± 0.13 (IDP). Tức trong mỗi run f1 và f2 đánh đổi nhau.
+  Đây là kết quả khác hẳn mục 2 (vận tốc theo giờ nhưng rời 6:00 chưa làm tương quan giảm đáng kể).
+- Số gộp (0.17) và số theo run (âm) khác nhau nhiều vì front gộp trộn nhiều seed có mức f1, f2 lệch nhau; số theo run
+  phản ánh đúng quan hệ trong một front. Báo cả hai, TV1 nên dùng số theo run nếu muốn nói về đánh đổi.
+- Giải thích (số đo ở bảng 6.5): luật làm min f1 gần như hết đến sớm (phạt F4 từ 91 xuống 4.4 CNY) nhờ rời muộn,
+  nhưng rời muộn đẩy xe vào giờ chậm nên f2 tăng (262.3 → 273.4 kg). Còn min f2 phải rời sớm hơn để tránh chậm.
+  Vì luật ép mọi tuyến rời muộn nhất có thể, cái đánh đổi này một phần là hệ quả của luật, không phải bằng chứng
+  rằng một thuật toán chọn giờ rời tối ưu sẽ cho tương quan âm.
+
+### 6.3 Giá trị tốt nhất
+
+| vận tốc / giờ rời | cấu hình | min f1: tốt nhất / TB ± std | min f2 (kg): tốt nhất / TB ± std | max f3: tốt nhất / TB ± std |
+|---|---|---|---|---|
+| hằng | baseline | 2307.7 / 2384.0 ± 38.6 | 208.15 / 215.83 ± 5.22 | 0.8966 / 0.8810 ± 0.0176 |
+| hằng | IDP | 2273.5 / 2309.9 ± 22.2 | 200.32 / 204.24 ± 2.63 | 0.8966 / 0.8655 ± 0.0221 |
+| theo giờ, fixed | baseline | 2318.4 / 2381.5 ± 32.0 | 263.36 / 274.23 ± 5.72 | 0.9310 / 0.8931 ± 0.0154 |
+| theo giờ, fixed | IDP | 2262.0 / 2292.0 ± 22.8 | 249.58 / 257.61 ± 4.03 | 0.9310 / 0.8897 ± 0.0180 |
+| theo giờ, latest_feasible | baseline | 2223.0 / 2267.4 ± 31.8 | 266.15 / 277.31 ± 6.73 | 1.0000 / 1.0000 ± 0.0000 |
+| theo giờ, latest_feasible | IDP | 2153.3 / 2196.3 ± 27.2 | 252.10 / 261.30 ± 4.15 | 1.0000 / 1.0000 ± 0.0000 |
+
+- min f1 (IDP) giảm từ 2292.0 xuống 2196.3 (TB), tốt nhất 2262.0 xuống 2153.3: khoảng −4%, phần lớn đến từ
+  bớt phạt đến sớm (6.5: F4 giảm 87 trong 96 CNY của min f1, phần còn lại là nhiên liệu F1 giảm 9 CNY). min f2 *tăng* nhẹ (IDP: TB 257.6 → 261.3 kg, +1.4%; tốt nhất 249.6 → 252.1) vì luật không
+  cho phép rời sớm để tránh giờ chậm.
+- max f3 = **1.0000 ở cả 20 seed và cả hai cấu hình** (độ lệch chuẩn 0): luôn có lời giải làm hài lòng mọi khách. Mục
+  tiêu f3 bão hoà ở cực đại, nên so f3 giữa các cấu hình trong thí nghiệm này gần như không còn thông tin; riêng IDP
+  có khoảng 21% điểm trên front có f3 = 1.
+
+### 6.4 g CO2/km: min f1 so với min f2
+
+| giờ rời | cấu hình | lời giải | g CO2/km | v trung bình theo km (km/h) | km lúc v < 25 | tổng km | thời gian chạy một tuyến TB (phút) |
+|---|---|---|---|---|---|---|---|
+| fixed | baseline | min f1 | 869.0 | 28.43 | 37.8% | 320.8 | 167 |
+| fixed | baseline | min f2 | 862.4 | 28.74 | 35.7% | 318.0 | 169 |
+| fixed | IDP | min f1 | 868.0 | 28.47 | 38.0% | 302.1 | 160 |
+| fixed | IDP | min f2 | 858.5 | 28.93 | 34.4% | 300.1 | 163 |
+| late | baseline | min f1 | 905.5 | 26.92 | 43.2% | 318.5 | 140 |
+| late | baseline | min f2 | 878.8 | 28.07 | 37.8% | 315.5 | 151 |
+| late | IDP | min f1 | 904.6 | 26.96 | 41.8% | 302.2 | 135 |
+| late | IDP | min f2 | 869.6 | 28.48 | 35.7% | 300.5 | 148 |
+
+Hiệu (min f2) − (min f1), ghép theo seed, Wilcoxon signed-rank:
+
+| giờ rời | cấu hình | chỉ số | hiệu trung bình | số seed có hiệu > 0 | p |
+|---|---|---|---|---|---|
+| fixed | baseline | g CO2/km | -6.588 | 0/20 | 0.0002 |
+| fixed | baseline | v trung bình (km/h) | +0.309 | 18/20 | 0.0002 |
+| fixed | baseline | tỉ lệ km lúc v < 25 | -0.021 | 2/20 | 0.0029 |
+| fixed | baseline | tổng km | -2.766 | 1/20 | 0.0003 |
+| fixed | baseline | giờ rời kho TB (h) | +0.000 | 0/20 | nan |
+| fixed | IDP | g CO2/km | -9.494 | 0/20 | 0.0001 |
+| fixed | IDP | v trung bình (km/h) | +0.458 | 19/20 | 0.0001 |
+| fixed | IDP | tỉ lệ km lúc v < 25 | -0.036 | 0/20 | 0.0002 |
+| fixed | IDP | tổng km | -2.051 | 5/20 | 0.0061 |
+| fixed | IDP | giờ rời kho TB (h) | +0.000 | 0/20 | nan |
+| late | baseline | g CO2/km | -26.641 | 0/20 | 0.0000 |
+| late | baseline | v trung bình (km/h) | +1.155 | 20/20 | 0.0000 |
+| late | baseline | tỉ lệ km lúc v < 25 | -0.054 | 2/20 | 0.0001 |
+| late | baseline | tổng km | -2.995 | 5/20 | 0.0012 |
+| late | baseline | giờ rời kho TB (h) | -0.304 | 1/20 | 0.0000 |
+| late | IDP | g CO2/km | -34.927 | 0/20 | 0.0000 |
+| late | IDP | v trung bình (km/h) | +1.517 | 20/20 | 0.0000 |
+| late | IDP | tỉ lệ km lúc v < 25 | -0.060 | 0/20 | 0.0000 |
+| late | IDP | tổng km | -1.730 | 6/20 | 0.0269 |
+| late | IDP | giờ rời kho TB (h) | -0.422 | 0/20 | 0.0000 |
+
+- Với rời muộn nhất, chênh giữa min f2 và min f1 lớn hơn nhiều: g CO2/km thấp hơn 26.6 (baseline) và 34.9 (IDP) g/km
+  (≈ 3-4%), so với 6.6 và 9.5 g/km (≈ 1%) khi rời 6:00; vận tốc trung bình cao hơn 1.2-1.5 km/h (so với 0.3-0.5);
+  tỉ lệ km chạy dưới 25 km/h thấp hơn 5-6 điểm phần trăm. Cả 20 seed cùng chiều (p < 0.0001 với g CO2/km và vận tốc).
+- Tức khi giờ rời có ảnh hưởng, lời giải ít khí thải **có né giờ chậm** rõ hơn nhiều so với khi mọi xe buộc rời
+  6:00. Tuy vậy g CO2/km của min f1 dưới luật này (≈ 905) cao hơn khi rời 6:00 (≈ 868) vì xe chạy muộn hơn.
+
+### 6.5 Giờ rời kho của từng tuyến
+
+| giờ rời | cấu hình | lời giải | giờ rời TB (h) | sớm nhất TB (h) | muộn nhất TB (h) | tuyến rời sau 6:00 | rời 6-7h | rời 7-8h | rời 8-9h | rời 9-10h | rời sau 10h | giờ về kho TB (h) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| fixed | baseline | min f1 | 6.00 | 6.00 | 6.00 | 0% | 100% | 0% | 0% | 0% | 0% | 8.78 |
+| fixed | baseline | min f2 | 6.00 | 6.00 | 6.00 | 0% | 100% | 0% | 0% | 0% | 0% | 8.82 |
+| fixed | IDP | min f1 | 6.00 | 6.00 | 6.00 | 0% | 100% | 0% | 0% | 0% | 0% | 8.66 |
+| fixed | IDP | min f2 | 6.00 | 6.00 | 6.00 | 0% | 100% | 0% | 0% | 0% | 0% | 8.72 |
+| late | baseline | min f1 | 6.61 | 6.00 | 7.62 | 59% | 66% | 34% | 0% | 0% | 0% | 8.94 |
+| late | baseline | min f2 | 6.31 | 6.00 | 7.19 | 45% | 88% | 12% | 0% | 0% | 0% | 8.83 |
+| late | IDP | min f1 | 6.62 | 6.00 | 7.62 | 58% | 67% | 33% | 0% | 0% | 0% | 8.87 |
+| late | IDP | min f2 | 6.20 | 6.00 | 6.98 | 39% | 94% | 6% | 0% | 0% | 0% | 8.66 |
+
+- Khi `fixed`, mọi tuyến rời 6:00 (100%). Khi `latest_feasible`, các tuyến rời từ 6:00 đến khoảng 7:40 (muộn nhất
+  trung bình 7.0-7.6 h); giờ rời muộn nhất trung bình theo seed vẫn dưới 8:00 (số trung bình, không suy ra giới hạn cứng).
+- min f1 (IDP): trung bình rời 6.62 h, 58% số tuyến rời sau 6:00 (33% rời trong khoảng 7-8h). min f2 (IDP): rời
+  6.20 h, 39% tuyến rời sau 6:00 (6% trong khoảng 7-8h). Giả thuyết (chưa kiểm chứng): min f2 chọn khách đầu có ETa sớm cho nhiều tuyến hơn, nên luật cho các tuyến đó rời sớm hơn.
+- Thời gian một tuyến (từ rời đến về kho) ngắn hơn khi rời muộn: khoảng 135-148 phút so với 160-163 phút (IDP),
+  vì không còn chờ ở khách đầu.
+
+Cơ chế (IDP, trung bình 20 seed): chi phí đến sớm và f2 của lời giải min f1 / min f2.
+
+| giờ rời | lời giải (IDP) | f1 (CNY) | F4: phạt đến sớm (CNY) | tổng phút đến sớm | f2 (kg) | f3 |
+|---|---|---|---|---|---|---|
+| fixed | min f1 | 2292.0 | 91.0 | 273 | 262.3 | 0.771 |
+| fixed | min f2 | 2335.8 | 106.3 | 319 | 257.6 | 0.729 |
+| late | min f1 | 2196.3 | 4.4 | 13 | 273.4 | 0.966 |
+| late | min f2 | 2286.1 | 55.9 | 168 | 261.3 | 0.822 |
+
+- Giải thích về f1: trong mô hình này chờ ở khách chỉ bị phạt α theo phút, không tốn nhiên liệu hay khí thải
+  (decoder không tính xe nổ máy chờ). Vì vậy rời muộn là "miễn phí" về chi phí lẫn khí thải lúc chờ, chỉ có tác dụng
+  tốt cho f1 và f3; mặt xấu duy nhất là chạy vào giờ chậm hơn, nên f2 tăng. Nếu thực tế xe chờ vẫn tốn xăng thì lợi
+  ích này bị phóng đại; chưa mô hình hoá.
+
+### Kết luận của mục 6
+
+- Hỗ trợ giả thuyết của README (khi giờ rời có tác dụng thì f2 tách khỏi f1): với giờ rời muộn nhất, tương quan f1–f2
+  theo từng run chuyển từ dương sang âm, và lời giải ít khí thải né giờ chậm rõ hơn. Nhưng đây là một luật cố định
+  ưu tiên tránh đến sớm, **chưa phải giờ rời được tối ưu**; kết luận về "thuật toán sẽ chọn giờ rời thế nào" cần
+  thí nghiệm cho xe chọn giờ rời (hướng tiếp theo trong README).
+- Một instance (case29), 20 seed ở 200 thế hệ, chưa chạy 1000 thế hệ cho luật này.
+
 ## Giới hạn
 
-- Một instance (case29), thời tiết nắng, một giờ xuất phát (6:00) cho mọi xe; chưa làm Solomon
-  (cần `speed_model.day_start_hour`), chưa thử mưa/sương mù, chưa cho xe chọn giờ xuất phát.
+- Một instance (case29), thời tiết nắng, mục 1-5 dùng một giờ xuất phát (6:00) cho mọi xe, mục 6 dùng luật giờ rời cố định (không phải biến quyết định);
+  chưa làm Solomon (cần `speed_model.day_start_hour`), chưa thử mưa/sương mù, chưa cho xe chọn giờ xuất phát.
 - Quy ước ô 15 phút là của nhóm; chưa thử `bin_minutes` khác để xem kết quả có nhạy không.
 - HV/IGD chỉ so được trong từng thí nghiệm; p-value chưa hiệu chỉnh; 10 seed ở 1000 thế hệ cho kết luận yếu.
 - Bản đối chứng vận tốc hằng là chạy lại, không phải `final_*` gốc.
@@ -232,5 +379,6 @@ python -m scripts.final_runs run --exp tdsp_g200  --seeds 0-19 --configs baselin
 python -m scripts.final_runs run --exp tdsp_g1000 --seeds 0-9  --configs baseline,IDP --instances case29-29 --set speed_model.type=time_dependent --set nsga2.n_gen=1000
 python -m scripts.final_runs run --exp tdsp_const_g200  --seeds 0-19 --configs baseline,IDP --instances case29-29
 python -m scripts.final_runs run --exp tdsp_const_g1000 --seeds 0-9  --configs baseline,IDP --instances case29-29 --set nsga2.n_gen=1000
+python -m scripts.final_runs run --exp tdsp_late_g200 --seeds 0-19 --configs baseline,IDP --instances case29-29 --set speed_model.type=time_dependent --set speed_model.depart_rule=latest_feasible
 python -m scripts.tv4_time_speed_report
 ```

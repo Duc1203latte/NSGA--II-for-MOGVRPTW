@@ -20,9 +20,12 @@ giờ trong ngày, nên cần `speed_model.day_start_hour` (phút 0 ứng với 
 
 from __future__ import annotations
 
+import math
+
 MINUTES_PER_HOUR = 60.0
 MINUTES_PER_DAY = 1440.0
 SPEED_TYPES = ("constant", "time_dependent")
+DEPART_RULES = ("fixed", "latest_feasible")
 
 
 def emission_factor_at(v: float, emission: dict) -> float:
@@ -57,10 +60,13 @@ def check_theta_table(table: list) -> None:
 
 class SpeedProfile:
     """Vận tốc đã dựng sẵn cho một instance. constant=True: chỉ dùng v và kg_per_km."""
-    __slots__ = ("constant", "v", "kg_per_km", "bin_min", "offset_min", "v_bin", "kg_bin", "n_bins")
+    __slots__ = ("constant", "v", "kg_per_km", "bin_min", "offset_min", "v_bin", "kg_bin", "n_bins",
+                 "depart_rule")
 
-    def __init__(self, constant, v, kg_per_km, bin_min=0.0, offset_min=0.0, v_bin=(), kg_bin=()):
+    def __init__(self, constant, v, kg_per_km, bin_min=0.0, offset_min=0.0, v_bin=(), kg_bin=(),
+                 depart_rule="fixed"):
         self.constant, self.v, self.kg_per_km = constant, v, kg_per_km
+        self.depart_rule = depart_rule
         self.bin_min, self.offset_min = bin_min, offset_min
         self.v_bin, self.kg_bin, self.n_bins = tuple(v_bin), tuple(kg_bin), len(v_bin)
 
@@ -88,8 +94,13 @@ def build_profile(cfg: dict, kind: str) -> SpeedProfile:
         raise ValueError(f"speed_model.type = {typ!r}, chỉ nhận {SPEED_TYPES}")
     emission = cfg["emission"]
     if typ == "constant":
+        if sm.get("depart_rule", "fixed") != "fixed":
+            raise ValueError("speed_model.depart_rule = latest_feasible chỉ dùng với type = time_dependent")
         return constant_profile(cfg["speed_kmh"], emission)
 
+    rule = sm.get("depart_rule", "fixed")
+    if rule not in DEPART_RULES:
+        raise ValueError(f"speed_model.depart_rule = {rule!r}, chỉ nhận {DEPART_RULES}")
     bin_min = float(sm["bin_minutes"])
     n_bins = MINUTES_PER_DAY / bin_min if bin_min > 0 else 0
     if bin_min <= 0 or n_bins != int(n_bins):
@@ -119,7 +130,7 @@ def build_profile(cfg: dict, kind: str) -> SpeedProfile:
         v_bin.append(v)
         kg_bin.append(emission_factor_at(v, emission) / emission["grams_per_kg"])
     return SpeedProfile(False, base, emission_factor_at(base, emission) / emission["grams_per_kg"],
-                        bin_min, offset, v_bin, kg_bin)
+                        bin_min, offset, v_bin, kg_bin, rule)
 
 
 def profile_of(params: dict) -> SpeedProfile:
@@ -159,3 +170,34 @@ def travel(i: int, j: int, depart_min: float, inst) -> tuple[float, float, tuple
         t = t_next
         k += 1
     return t, kg, tuple(segs)
+
+
+def latest_departure(i: int, j: int, arrive_target: float, inst) -> float:
+    """Giờ rời i muộn nhất để chặng i -> j đến j không muộn hơn arrive_target (đi ngược qua các ô, đối xứng với
+    travel). Giờ đến là hàm tăng chặt theo giờ rời (vận tốc > 0), nên nghiệm duy nhất và travel(i, j, kết quả)
+    cho đúng arrive_target (sai số làm tròn cỡ 1e-12 phút). Chỉ dùng cho time_dependent."""
+    prof = profile_of(inst.params)
+    t, rem = float(arrive_target), float(inst.dist[i, j])
+    k = math.ceil((t + prof.offset_min) / prof.bin_min) - 1        # ô chứa khoảng ngay TRƯỚC t
+    while rem > 0.0:
+        v = prof.v_bin[k % prof.n_bins]
+        bin_start = k * prof.bin_min - prof.offset_min
+        reach = v * (t - bin_start) / MINUTES_PER_HOUR
+        if reach >= rem:
+            return t - rem / v * MINUTES_PER_HOUR
+        rem -= reach
+        t = bin_start
+        k -= 1
+    return t
+
+
+def route_start(first: int, inst) -> float:
+    """Giờ xe rời kho của một tuyến có khách đầu là `first`.
+    fixed           : inst.depart_time (hành vi cũ, trùng main từng bit).
+    latest_feasible : muộn nhất sao cho đến `first` không sau ETa (đầu khung kỳ vọng), nhưng không bao giờ sớm
+                      hơn inst.depart_time; nếu rời đúng depart_time đã đến sau ETa thì rời lúc depart_time.
+    Chỉ phụ thuộc khách đầu của tuyến, nên các số hạng của tuyến vẫn độc lập và cộng được (dp_split vẫn chính xác)."""
+    prof = profile_of(inst.params)
+    if prof.depart_rule == "fixed":
+        return inst.depart_time
+    return max(inst.depart_time, latest_departure(0, first, inst.tw_expected[first, 0], inst))

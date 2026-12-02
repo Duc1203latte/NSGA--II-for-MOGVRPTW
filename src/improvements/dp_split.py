@@ -12,7 +12,7 @@ from src.decoder import (
     MINUTES_PER_HOUR, emission_factor, evaluate_routes_detail, satisfaction, split, split_greedy,
 )
 from src.instance import Instance, load_config
-from src.speed import profile_of, travel
+from src.speed import profile_of, route_start, travel
 
 log = logging.getLogger(__name__)
 
@@ -47,6 +47,8 @@ class _RouteState:
     def append(self, c: int) -> None:
         inst = self.inst
         dn = inst.demand[c]
+        if self.prev == 0:               # khach dau cua tuyen: gio roi kho theo depart_rule (fixed: = depart_time)
+            self.t = route_start(c, inst)   # chi phu thuoc khach dau, nen cac so hang cua tuyen van doc lap
         # tai luc roi kho tang dn -> moi chang truoc tang slope*dn*km_open
         self.w += dn * self.km_open
         d = inst.dist[self.prev, c]

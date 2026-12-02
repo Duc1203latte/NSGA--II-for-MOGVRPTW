@@ -17,7 +17,7 @@ from src.decoder import evaluate_routes_detail, split
 from src.improvements.dp_split import objective_scales, split_dp
 from src.instance import load_config, load_instance
 from src.runner import analyze, results_root
-from src.speed import travel
+from src.speed import route_start, travel
 
 NAME, N = "case29", 29
 INST = f"{NAME}-{N}"
@@ -26,10 +26,12 @@ PAIRS = {"g200": ("tdsp_g200", "tdsp_const_g200"), "g1000": ("tdsp_g1000", "tdsp
 SLOW = 30.0                      # km/h: "chậm" = v < 30 (sau 7:00 và trước 19:45 gần như mọi ô đều < 30)
 SLOW2 = 25.0                     # ngưỡng chặt hơn: chỉ các ô giờ cao điểm
 HOUR_BANDS = [(6, 8), (8, 10), (10, 12), (12, 14), (14, 16), (16, 24)]
+DEP_BANDS = [(6, 7), (7, 8), (8, 9), (9, 10), (10, 24)]
 
-def td_cfg() -> dict:
+def td_cfg(rule: str = "fixed") -> dict:
     cfg = copy.deepcopy(load_config())
     cfg["speed_model"]["type"] = "time_dependent"
+    cfg["speed_model"]["depart_rule"] = rule
     return cfg
 
 def load_run(exp: str, config: str, seed: int) -> dict:
@@ -45,7 +47,7 @@ def drive(routes, inst) -> dict:
     """Đi từng tuyến bằng travel(): các đoạn (từ, đến, v, km), khí thải, giờ đến từng khách, giờ về kho."""
     pieces, kg, arrivals, ends, starts = [], 0.0, [], [], []
     for r in routes:
-        t, prev = inst.depart_time, 0
+        t, prev = route_start(r[0], inst), 0
         starts.append(t)
         for c in list(r) + [0]:
             arrive, e, segs = travel(prev, c, t, inst)
@@ -71,7 +73,13 @@ def peak_stats(res: dict, i: int, inst, scales) -> dict:
     row = {"km": km.sum(), "share_slow": km[v < SLOW].sum() / km.sum(), "share_slow25": km[v < SLOW2].sum() / km.sum(), "v_mean": km.sum() / np.sum(km / v),
            "g_per_km": 1000 * d["kg"] / km.sum(), "n_routes": len(routes),
            "end_mean_h": np.mean(d["ends"]) / 60, "end_max_h": np.max(d["ends"]) / 60,
-           "arr_mean_h": np.mean(d["arrivals"]) / 60, "arr_med_h": np.median(d["arrivals"]) / 60}
+           "arr_mean_h": np.mean(d["arrivals"]) / 60, "arr_med_h": np.median(d["arrivals"]) / 60,
+           "dep_mean_h": np.mean(d["starts"]) / 60, "dep_min_h": np.min(d["starts"]) / 60,
+           "dep_max_h": np.max(d["starts"]) / 60,
+           "dep_late_share": float(np.mean(np.array(d["starts"]) > inst.depart_time + 1e-9)),
+           "dur_mean_min": float(np.mean([b - a for a, b in d["spans"]]))}
+    for lo, hi in DEP_BANDS:
+        row[f"dep_{lo}_{hi}"] = float(np.mean([(lo <= x / 60 < hi) for x in d["starts"]]))
     for lo, hi in HOUR_BANDS:
         row[f"km_{lo}_{hi}"] = km[(mid_h >= lo) & (mid_h < hi)].sum() / km.sum()
     return row
@@ -243,12 +251,95 @@ def figure(cfg, path) -> dict:
     fig.savefig(path, dpi=160, bbox_inches="tight")
     return info
 
+def section_late(cfg) -> str:
+    """tdsp_late_g200 (depart_rule = latest_feasible) so với tdsp_g200 (fixed) và tdsp_const_g200."""
+    out = []
+    late, fixed, const = "tdsp_late_g200", "tdsp_g200", "tdsp_const_g200"
+    inst = load_instance(NAME, N, td_cfg("latest_feasible"))
+    inst_fixed = load_instance(NAME, N, td_cfg("fixed"))
+    scales = objective_scales(inst, cfg["improvements"]["dp_split_params"]["g3_scale"])
+    seeds = sorted(int(p.stem.split("_")[1]) for p in (results_root(cfg) / late / INST / "baseline").glob("seed_*.pkl"))
+    # (a) IDP so với baseline trong thí nghiệm này
+    per = analyze(late, INST, cfg)["per_run"]
+    rows = []
+    for c in CONFIGS:
+        r = per[per.config == c]
+        rows.append([c, len(r), f"{r.HV.mean():.4f} ± {r.HV.std(ddof=1):.4f}", f"{r.IGD.mean():.4f} ± {r.IGD.std(ddof=1):.4f}",
+                     f"{r.n_points.mean():.1f} ± {r.n_points.std(ddof=1):.1f}", f"{r.n_evals.mean():,.0f}", f"{r.runtime_s.mean():.1f}"])
+    b, i = per[per.config == "baseline"], per[per.config == "IDP"]
+    out.append("<!-- late_metrics -->\n" + md(pd.DataFrame(rows, columns=["cấu hình", "seed", "HV", "IGD", "số điểm front",
+                                                                      "n_evals", "thời gian chạy (s)"])) +
+               f"\n\nRank-sum IDP so với baseline: p(HV) = {ranksums(i.HV, b.HV).pvalue:.4f}, "
+               f"p(IGD) = {ranksums(i.IGD, b.IGD).pvalue:.4f}, p(số điểm front) = {ranksums(i.n_points, b.n_points).pvalue:.4f}.")
+    # (b) tương quan f1-f2
+    rows = []
+    for c in CONFIGS:
+        vals = {lab: corr_f1f2([load_run(e, c, s_) for s_ in seeds]) for lab, e in (("hằng", const), ("fixed", fixed), ("late", late))}
+        rows.append([c] + [f"{vals[k][0]:.3f}" for k in ("hằng", "fixed", "late")] +
+                    [f"{vals[k][1]:.3f} ± {vals[k][2]:.3f}" for k in ("hằng", "fixed", "late")])
+    out.append("<!-- late_corr -->\n" + md(pd.DataFrame(rows, columns=[
+        "cấu hình", "gộp: vận tốc hằng", "gộp: theo giờ, rời 6:00 (fixed)", "gộp: theo giờ, rời muộn nhất (late)",
+        "theo run: hằng", "theo run: fixed", "theo run: late"])))
+    # (c) giá trị tốt nhất
+    rows = []
+    for lab, e in (("hằng", const), ("theo giờ, fixed", fixed), ("theo giờ, latest_feasible", late)):
+        pr = analyze(e, INST, cfg)["per_run"]
+        for c in CONFIGS:
+            r = pr[pr.config == c]
+            rows.append([lab, c, f"{r.f1_min.min():.1f} / {r.f1_min.mean():.1f} ± {r.f1_min.std(ddof=1):.1f}",
+                         f"{r.f2_min.min():.2f} / {r.f2_min.mean():.2f} ± {r.f2_min.std(ddof=1):.2f}",
+                         f"{r.f3_max.max():.4f} / {r.f3_max.mean():.4f} ± {r.f3_max.std(ddof=1):.4f}"])
+    out.append("<!-- late_best -->\n" + md(pd.DataFrame(rows, columns=["vận tốc / giờ rời", "cấu hình", "min f1: tốt nhất / TB ± std",
+                                                                      "min f2 (kg): tốt nhất / TB ± std", "max f3: tốt nhất / TB ± std"])))
+    # (d) min f1 so với min f2: g CO2/km và giờ rời
+    rows, drows, deprows, st_all = [], [], [], {}
+    for lab, e, ins in (("fixed", fixed, inst_fixed), ("late", late, inst)):
+        for c in CONFIGS:
+            st = {w: pd.DataFrame([peak_stats(res, choose(res, w), ins, scales) for res in (load_run(e, c, s_) for s_ in seeds)])
+                  for w in ("f1", "f2")}
+            st_all[(lab, c)] = st
+            for w in ("f1", "f2"):
+                x = st[w]
+                rows.append([lab, c, f"min {w}", f"{x.g_per_km.mean():.1f}", f"{x.v_mean.mean():.2f}",
+                             f"{100 * x.share_slow25.mean():.1f}%", f"{x.km.mean():.1f}", f"{x.dur_mean_min.mean():.0f}"])
+                deprows.append([lab, c, f"min {w}", f"{x.dep_mean_h.mean():.2f}", f"{x.dep_min_h.mean():.2f}",
+                                f"{x.dep_max_h.mean():.2f}", f"{100 * x.dep_late_share.mean():.0f}%"] +
+                               [f"{100 * x[f'dep_{lo}_{hi}'].mean():.0f}%" for lo, hi in DEP_BANDS] + [f"{x.end_mean_h.mean():.2f}"])
+            for col, labc in (("g_per_km", "g CO2/km"), ("v_mean", "v trung bình (km/h)"), ("share_slow25", "tỉ lệ km lúc v < 25"),
+                              ("km", "tổng km"), ("dep_mean_h", "giờ rời kho TB (h)")):
+                dv = st["f2"][col].to_numpy() - st["f1"][col].to_numpy()
+                pv = wilcoxon(dv).pvalue if np.any(dv != 0) else float("nan")
+                drows.append([lab, c, labc, f"{dv.mean():+.3f}", f"{(dv > 0).sum()}/{len(dv)}", f"{pv:.4f}"])
+    out.append("<!-- late_peaks -->\n" + md(pd.DataFrame(rows, columns=[
+        "giờ rời", "cấu hình", "lời giải", "g CO2/km", "v trung bình theo km (km/h)", "km lúc v < 25", "tổng km", "thời gian chạy một tuyến TB (phút)"])))
+    out.append("<!-- late_diff -->\nHiệu (min f2) − (min f1), ghép theo seed, Wilcoxon signed-rank:\n\n" +
+               md(pd.DataFrame(drows, columns=["giờ rời", "cấu hình", "chỉ số", "hiệu trung bình", "số seed có hiệu > 0", "p"])))
+    out.append("<!-- late_dep -->\n" + md(pd.DataFrame(deprows, columns=[
+        "giờ rời", "cấu hình", "lời giải", "giờ rời TB (h)", "sớm nhất TB (h)", "muộn nhất TB (h)", "tuyến rời sau 6:00",
+        "rời 6-7h", "rời 7-8h", "rời 8-9h", "rời 9-10h", "rời sau 10h", "giờ về kho TB (h)"])))
+    # (e) cơ chế: chi phí đến sớm (F4) và f2 của lời giải min f1 / min f2 (IDP)
+    rows = []
+    for lab, e, ins in (("fixed", fixed, inst_fixed), ("late", late, inst)):
+        for w in ("f1", "f2"):
+            vals = []
+            for s_ in seeds:
+                res = load_run(e, "IDP", s_)
+                d = evaluate_routes_detail(routes_of(res, choose(res, w), ins, scales), ins)
+                vals.append([d["f1"], d["F4"], d["early_min"], d["f2"], d["f3"]])
+            m = np.mean(vals, axis=0)
+            rows.append([lab, f"min {w}", f"{m[0]:.1f}", f"{m[1]:.1f}", f"{m[2]:.0f}", f"{m[3]:.1f}", f"{m[4]:.3f}"])
+    out.append("<!-- late_mech -->\n" + md(pd.DataFrame(rows, columns=[
+        "giờ rời", "lời giải (IDP)", "f1 (CNY)", "F4: phạt đến sớm (CNY)", "tổng phút đến sớm", "f2 (kg)", "f3"])))
+    return "\n\n".join(out)
+
+
 def main() -> None:
     cfg = load_config()
     figpath = results_root(cfg).parent / "docs" / "figures" / "tv4" / "time_speed.png"
     figpath.parent.mkdir(parents=True, exist_ok=True)
     parts = {"metrics": section_metrics(cfg), "corr": section_corr(cfg), "peaks": section_peaks(cfg),
              "best": section_best(cfg)}
+    parts["late"] = section_late(cfg)
     parts["figure_info"] = str(figure(cfg, figpath))
     text = "\n\n".join(f"<!-- {k} -->\n{v}" for k, v in parts.items())
     (results_root(cfg) / "tdsp_report.md").write_text(text, encoding="utf-8")
