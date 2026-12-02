@@ -17,6 +17,28 @@ cost:
 
 speed_kmh: 40         # km/giờ, vận tốc cố định trên mọi cung đường
 
+# Mô hình vận tốc. Mặc định constant = vận tốc speed_kmh ở trên (mô hình chính của bài báo). Thí nghiệm riêng
+# (--exp riêng): time_dependent. Quy ước tính giờ đến và khí thải: src/speed.py.
+speed_model:
+  type: constant              # constant | time_dependent
+  base_kmh: 40                # time_dependent: v(t) = (1 - theta(t)) * base_kmh (type constant dùng speed_kmh)
+  bin_minutes: 15             # ngày chia thành các ô này; trong ô vận tốc không đổi = v tại GIỮA ô; chặng vắt
+                              # qua nhiều ô thì lái từng đoạn (quy ước của nhóm, bài Wang không nêu; đảm bảo FIFO)
+  depart_rule: fixed          # fixed: mọi xe rời kho lúc depart_time (hành vi cũ)
+                              # latest_feasible: mỗi tuyến rời kho muộn nhất mà đến khách đầu không sau ETa, nhưng
+                              #   không sớm hơn depart_time (chỉ với time_dependent; vẫn forward-only nên DP chính xác)
+  weather: sunny              # chọn bảng trong theta_breakpoints; thêm thời tiết khác chỉ cần thêm bảng
+  day_start_hour: null        # Solomon: phút 0 ứng với mấy giờ trong ngày. null + time_dependent => báo lỗi.
+                              # case29 dùng giờ thật (phút kể từ nửa đêm) nên bỏ qua khoá này
+  theta_breakpoints:          # Wang et al. 2026 (Sustainability 18, 5319) Eq. 8; mỗi dòng [từ_giờ, đến_giờ, a, b]:
+    sunny:                    #   theta = a*t + b với t là giờ thập phân trong ngày, trên [từ, đến)
+      - [0, 6, 0.0, 0.0]
+      - [6, 8, 0.225, -1.35]
+      - [8, 12, -0.05, 0.85]
+      - [12, 18, 0.03333333333333333, -0.15]   # t/30 - 0.15
+      - [18, 22, -0.1125, 2.475]
+      - [22, 24, 0.0, 0.0]
+
 # Thời điểm dùng để tính mức hài lòng W của mỗi khách. Hai cách chỉ khác nhau ở f3.
 #   arrival       : tính theo giờ xe đến. Đến sớm bị trừ hài lòng (và bị phạt chờ ở F4)
 #   service_start : tính theo giờ bắt đầu dỡ hàng = max(giờ đến, ETa).
@@ -151,6 +173,11 @@ improvements:
                               #   voi polish_k trong so co dinh (khuyen nghi cua docs/tv4_results.md "Recommendations")
                               # every_eval: moi lan cham dung evaluate_dp voi trong so cua ca the. Cham 9-20 lan CPU
                               #   cua baseline, CHI GIU DE THI NGHIEM (tv4_main/tv4_tune), khong dung lam mac dinh
+                              # periodic: tien hoa nhu baseline, moi dp_period the he dua front 1 (hoac ca quan the) qua buoc
+                              #   polish (polish_k trong so, evaluate_dp) va THEM cac ca the DP (mang hang W) vao pool truoc chon
+                              #   song sot; cuoi cung van polish nhu mode polish. Thi nghiem docs/tv4_periodic_dp.md
+    dp_period: 25             # periodic: moi bao nhieu the he thi chay DP (N > n_gen thi giong het mode polish)
+    dp_scope: front1          # periodic: front1 (chi front 1) | pop (ca quan the)
     polish_k: 10              # polish: so vector trong so (luoi simplex tat dinh) cho moi hoan vi cuoi
     g3_scale: 1.0             # he so chuan hoa g3 (g3 da nam trong [0,1]); f1, f2 lay trung binh tren 3 hoan vi cham bang decoder.split()
 

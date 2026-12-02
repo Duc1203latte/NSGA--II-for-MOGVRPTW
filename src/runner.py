@@ -35,7 +35,7 @@ from src.nsga2 import run as run_nsga2
 
 METRICS = ["HV", "IGD", "SP", "DM", "n_points"]
 # Các khoá config định nghĩa bài toán. Hai cấu hình khác nhau ở đây thì không so sánh được.
-MODEL_KEYS = ["cost", "speed_kmh", "emission", "satisfaction_time", "solomon", "case29"]
+MODEL_KEYS = ["cost", "speed_kmh", "speed_model", "emission", "satisfaction_time", "solomon", "case29"]
 
 def apply_overrides(cfg: dict, overrides: list[str]) -> dict:
     cfg = copy.deepcopy(cfg)

@@ -95,24 +95,29 @@ def rank_and_crowding(F: np.ndarray, CV: np.ndarray,
                       else diversity.density_score(F[idx], div["density"], div["k"]))
     return rank, crowd
 
-def split_duplicates(pop: list[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
-    """Chia chỉ số quần thể thành bản gốc (lần đầu gặp) và bản sao (hoán vị đã gặp trước đó)"""
+def split_duplicates(pop: list[np.ndarray], W: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """Chia chỉ số quần thể thành bản gốc (lần đầu gặp) và bản sao (hoán vị đã gặp trước đó).
+    W (mode periodic): cá thể có cờ dp (hàng W không NaN) trùng khi cùng hoán vị VÀ cùng trọng số, vì cùng hoán vị
+    khác trọng số là lời giải khác; hàng NaN (split baseline) chỉ so hoán vị như cũ."""
     seen: set[bytes] = set()
     first, dup = [], []
     for i, perm in enumerate(pop):
         key = perm.tobytes()
+        if W is not None and not np.isnan(W[i, 0]):
+            key += W[i].tobytes()
         (dup if key in seen else first).append(i)
         seen.add(key)
     return np.array(first, dtype=int), np.array(dup, dtype=int)
 
 
 def select_survivors(pop: list[np.ndarray], F: np.ndarray, CV: np.ndarray,
-                     n_keep: int, eliminate_duplicates: bool, div: dict | None = None) -> np.ndarray:
+                     n_keep: int, eliminate_duplicates: bool, div: dict | None = None,
+                     W: np.ndarray | None = None) -> np.ndarray:
     """Chọn n_keep cá thể sống sót. Nếu loại trùng: chỉ chọn trong các hoán vị khác nhau,
     bản sao chỉ dùng để lấp chỗ khi không đủ hoán vị khác nhau"""
     if not eliminate_duplicates:
         return environmental_selection(F, CV, n_keep, div)
-    first, dup = split_duplicates(pop)
+    first, dup = split_duplicates(pop, W)
     if len(first) >= n_keep:
         return first[environmental_selection(F[first], CV[first], n_keep, div)]
     return np.concatenate([first, dup[: n_keep - len(first)]])
@@ -228,11 +233,12 @@ def make_offspring(pop: list[np.ndarray], rank: np.ndarray, crowd: np.ndarray,
     return children[: len(pop)]
 
 def polish_front(pop: list[np.ndarray], F: np.ndarray, CV: np.ndarray, inst: Instance,
-                 dp_params: dict) -> dict:
+                 dp_params: dict, W_pop: np.ndarray | None = None) -> dict:
     """--- TV4 dp_split polish. Chấm lại từng hoán vị của quần thể cuối bằng evaluate_dp với K vector
     trọng số cố định (lưới simplex tất định, không RNG), gộp với quần thể cuối (hàng baseline đứng trước),
     bỏ hàng trùng vector mục tiêu và CV, rồi lấy tập không trội. Dùng chung cho lúc chạy (mode=polish) và
     cho polish ngoại tuyến trên kết quả đã lưu (scripts/tv4_polish_offline.py).
+    W_pop (mode periodic): trọng số của các cá thể đã mang cờ dp trong pop; None = mọi hàng là split baseline.
     Trả về pop, F, CV, W (NaN = chấm bằng split baseline), front, n_calls (số lời gọi evaluate_dp thêm)."""
     from src.improvements.dp_split import objective_scales, simplex_lattice
     scales = objective_scales(inst, dp_params["g3_scale"])
@@ -241,13 +247,36 @@ def polish_front(pop: list[np.ndarray], F: np.ndarray, CV: np.ndarray, inst: Ins
     W_cand = np.tile(lattice, (len(pop), 1))
     F_c, CV_c = evaluate_population(cand, inst, W_cand, scales)
     pool_pop, pool_F, pool_CV = list(pop) + cand, np.vstack([F, F_c]), np.concatenate([CV, CV_c])
-    pool_W = np.vstack([np.full((len(pop), 3), np.nan), W_cand])
+    pool_W = np.vstack([np.full((len(pop), 3), np.nan) if W_pop is None else W_pop, W_cand])
     _, uniq = np.unique(np.column_stack([pool_F, pool_CV]), axis=0, return_index=True)
     uniq.sort()
     new_pop, new_F, new_CV, new_W = [pool_pop[i] for i in uniq], pool_F[uniq], pool_CV[uniq], pool_W[uniq]
     rank, _ = rank_and_crowding(new_F, new_CV)
     return {"pop": new_pop, "F": new_F, "CV": new_CV, "W": new_W,
             "front": np.flatnonzero(rank == 0), "n_calls": len(cand)}
+
+def periodic_injection(pop: list[np.ndarray], idx: np.ndarray, F_pool: np.ndarray, CV_pool: np.ndarray,
+                       inst: Instance, dp_params: dict, scales: np.ndarray) -> dict:
+    """--- TV4 dp_split periodic. Cùng bước polish (K trọng số cố định, evaluate_dp, không RNG) nhưng chỉ cho
+    các cá thể pop[idx]; trả các cá thể MỚI để thêm vào pool của thế hệ hiện tại. Mỗi cá thể mang hàng W của nó
+    (cờ dp). Bỏ ứng viên có (F, CV) trùng hệt một hàng đã có trong pool (F_pool, CV_pool) hoặc trùng ứng viên
+    đứng trước, như polish_front bỏ hàng trùng vector mục tiêu; chúng chỉ làm đầy quần thể bằng điểm giống nhau.
+    n_calls đếm MỌI lần gọi evaluate_dp, kể cả ứng viên bị bỏ."""
+    from src.improvements.dp_split import simplex_lattice
+    lattice = simplex_lattice(dp_params["polish_k"])
+    cand = [pop[i] for i in idx for _ in lattice]
+    W_cand = np.tile(lattice, (len(idx), 1))
+    F_c, CV_c = evaluate_population(cand, inst, W_cand, scales)
+    seen = {r.tobytes() for r in np.column_stack([F_pool, CV_pool])}
+    keep = []
+    for j, r in enumerate(np.column_stack([F_c, CV_c])):
+        if r.tobytes() not in seen:
+            seen.add(r.tobytes())
+            keep.append(j)
+    return {"pop": [cand[j] for j in keep], "F": F_c[keep], "CV": CV_c[keep], "W": W_cand[keep],
+            "n_calls": len(cand)}
+
+PERIODIC_SCOPES = ("front1", "pop")
 
 def check_config(cfg: dict) -> None:
     p = cfg["nsga2"]
@@ -271,12 +300,21 @@ def run(inst: Instance, cfg: dict, seed: int) -> dict:
         diversity.check_params(div)
     use_dp, use_adaptive = bool(imp.get("dp_split", False)), bool(imp.get("adaptive_rates", False))
     # --- TV4 dp_split có hai chế độ: every_eval (chấm mọi cá thể bằng DP) và polish (chỉ sau thế hệ cuối)
-    use_polish = False
+    use_polish = use_periodic = False
     if use_dp:
         dp_mode = imp["dp_split_params"].get("mode", "every_eval")
-        if dp_mode not in ("every_eval", "polish"):
-            raise ValueError(f"dp_split_params.mode = {dp_mode!r}, chỉ nhận every_eval | polish")
-        use_polish, use_dp = dp_mode == "polish", dp_mode == "every_eval"   # polish: tiến hoá như baseline
+        if dp_mode not in ("every_eval", "polish", "periodic"):
+            raise ValueError(f"dp_split_params.mode = {dp_mode!r}, chỉ nhận every_eval | polish | periodic")
+        use_polish, use_dp = dp_mode in ("polish", "periodic"), dp_mode == "every_eval"   # polish: tiến hoá như baseline
+        use_periodic = dp_mode == "periodic"
+        if use_periodic:
+            dpp = imp["dp_split_params"]
+            if dpp["dp_period"] != int(dpp["dp_period"]) or int(dpp["dp_period"]) < 1:
+                raise ValueError(f"dp_period = {dpp['dp_period']!r}, cần số nguyên >= 1")
+            if dpp["dp_scope"] not in PERIODIC_SCOPES:
+                raise ValueError(f"dp_scope = {dpp['dp_scope']!r}, chỉ nhận {PERIODIC_SCOPES}")
+            if use_archive:   # archive không giữ trọng số DP, cá thể dp sẽ không còn tái chấm được
+                raise ValueError("mode = periodic chưa hỗ trợ diversity_params.archive = true")
 
     init_sources = None
     if imp.get("init_smart", False):  # --- TV2 init_smart: nhóm random dùng đúng dòng sinh của baseline
@@ -317,12 +355,16 @@ def run(inst: Instance, cfg: dict, seed: int) -> dict:
                                          baseline_detail_fn=lambda q: evaluate_detail(q, inst))
     F, CV = evaluate_population(pop, inst, W, scales)
     n_evals = n_pop
+    if use_periodic:   # W song song với pop; NaN = chấm bằng split baseline, hàng không NaN = cờ dp
+        from src.improvements.dp_split import objective_scales
+        scales = objective_scales(inst, imp["dp_split_params"]["g3_scale"])
+        W = np.full((n_pop, 3), np.nan)
     history = []
     if use_archive:
         arc = diversity.update_archive([], np.empty((0, 3)), np.empty(0), pop, F, CV,
                                        div["archive_size"], div["density"], div["k"])
 
-    for _ in range(n_gen):
+    for gen in range(n_gen):
         rank, crowd = rank_and_crowding(F, CV, div)
         history.append(arc[1].copy() if use_archive else F[rank == 0].copy())
 
@@ -359,12 +401,26 @@ def run(inst: Instance, cfg: dict, seed: int) -> dict:
         merged = pop + children
         F_all = np.vstack([F, F_child])
         CV_all = np.concatenate([CV, CV_child])
+        W_all = None
+        if use_periodic:   # --- TV4 periodic: con chấm baseline (W = NaN); mỗi N thế hệ thêm cá thể DP vào pool
+            W_all = np.vstack([W, np.full((len(children), 3), np.nan)])
+            dpp = imp["dp_split_params"]
+            if (gen + 1) % int(dpp["dp_period"]) == 0:
+                scope = np.flatnonzero(rank == 0) if dpp["dp_scope"] == "front1" else np.arange(len(pop))
+                inj = periodic_injection(pop, scope, F_all, CV_all, inst, dpp, scales)
+                merged = merged + inj["pop"]
+                F_all, CV_all = np.vstack([F_all, inj["F"]]), np.concatenate([CV_all, inj["CV"]])
+                W_all = np.vstack([W_all, inj["W"]])
+                n_evals += inj["n_calls"]
+                n_dp_calls += inj["n_calls"]
         # Loại trùng chỉ so byte của hoán vị: cùng hoán vị khác trọng số DP vẫn tính là trùng.
-        keep = select_survivors(merged, F_all, CV_all, n_pop, p["eliminate_duplicates"], div)
+        keep = select_survivors(merged, F_all, CV_all, n_pop, p["eliminate_duplicates"], div, W_all)
         pop = [merged[i] for i in keep]
         F, CV = F_all[keep], CV_all[keep]
         if use_dp:  # --- TV4 dp_split: W đi theo keep, luôn thẳng hàng với pop
             W = np.vstack([W, W_child])[keep]
+        elif use_periodic:
+            W = W_all[keep]
 
     rank, _ = rank_and_crowding(F, CV, div)
     if use_archive:   # TV3: kết quả cuối là archive, không phải front của quần thể cuối
@@ -379,7 +435,9 @@ def run(inst: Instance, cfg: dict, seed: int) -> dict:
     pre_polish = None
     if use_polish:  # --- TV4 dp_split polish: DP với K trọng số cố định cho từng hoán vị cuối, không RNG
         pre_polish = {"pop": [x.tolist() for x in pop], "F": F.copy(), "CV": CV.copy(), "front": front.copy()}
-        pol = polish_front(pop, F, CV, inst, imp["dp_split_params"])
+        if use_periodic:
+            pre_polish["W"] = W.copy()
+        pol = polish_front(pop, F, CV, inst, imp["dp_split_params"], W if use_periodic else None)
         pop, F, CV, W, front = pol["pop"], pol["F"], pol["CV"], pol["W"], pol["front"]
         n_evals += pol["n_calls"]
         n_dp_calls += pol["n_calls"]
@@ -395,11 +453,12 @@ def run(inst: Instance, cfg: dict, seed: int) -> dict:
         # --- TV4: thông tin thêm, không ảnh hưởng thuật toán
         "W": W,                     # trọng số DP (N x 3) thẳng hàng với pop; None khi dp_split tắt
         "n_dp_calls": n_dp_calls,
+        "dp_mask": None if W is None else ~np.isnan(W[:, 0]),   # cờ dp: hàng W không NaN
         "rate_log": rate_log,       # mỗi thế hệ {"front1_fraction", "pc": [...], "pm": [...]}
         "feasible_frac_pop": float(np.mean(CV == 0)),     # tỉ lệ nghiệm không vượt đội xe
         "feasible_frac_front": float(np.mean(CV[front] == 0)),
         "wall_time_s": time.perf_counter() - t_start,
-        "dp_mode": "polish" if use_polish else ("every_eval" if use_dp else None),
+        "dp_mode": ("periodic" if use_periodic else "polish") if use_polish else ("every_eval" if use_dp else None),
         "pre_polish": pre_polish,   # polish: quần thể/F/CV/front trước khi polish (bằng baseline cùng seed)
         # --- TV2: thông tin thêm, không ảnh hưởng thuật toán
         "init_sources": init_sources,                       # nhãn nguồn quần thể đầu; None khi tắt

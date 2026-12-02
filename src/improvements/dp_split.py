@@ -12,6 +12,7 @@ from src.decoder import (
     MINUTES_PER_HOUR, emission_factor, evaluate_routes_detail, satisfaction, split, split_greedy,
 )
 from src.instance import Instance, load_config
+from src.speed import profile_of, route_start, travel
 
 log = logging.getLogger(__name__)
 
@@ -26,7 +27,7 @@ class _RouteState:
         p = inst.params
         self.inst = inst
         self.cost = p["cost"]
-        self.v = p["speed_kmh"]
+        self.constant_speed = profile_of(p).constant
         self.sat_at_arrival = p["satisfaction_time"] == "arrival"   # giong evaluate_routes_detail
         self.slope = (self.cost["rho_star"] - self.cost["rho0"]) / inst.capacity
         self.k_emit = emission_factor(p) / p["emission"]["grams_per_kg"]
@@ -39,12 +40,15 @@ class _RouteState:
         self.w = 0.0                     # tong d_m * tai_m, tai_m la tai truoc khi giao
         self.early = 0.0
         self.late = 0.0
+        self.emit = 0.0                  # kg CO2 cac chang da di (chi dung khi van toc doi theo gio)
         self.g3 = 0.0                    # tong (1 - W/100), chua chia n
         self.load = 0.0
 
     def append(self, c: int) -> None:
         inst = self.inst
         dn = inst.demand[c]
+        if self.prev == 0:               # khach dau cua tuyen: gio roi kho theo depart_rule (fixed: = depart_time)
+            self.t = route_start(c, inst)   # chi phu thuoc khach dau, nen cac so hang cua tuyen van doc lap
         # tai luc roi kho tang dn -> moi chang truoc tang slope*dn*km_open
         self.w += dn * self.km_open
         d = inst.dist[self.prev, c]
@@ -52,7 +56,11 @@ class _RouteState:
         self.w += d * dn                 # chang vao c chi cho hang cua c (cac khach sau chua co)
         self.load += dn
 
-        arrive = self.t + d / self.v * MINUTES_PER_HOUR
+        # travel() chi nhin tien: gio den chi phu thuoc gio roi self.t cua CHINH tuyen nay, tuyen bat dau doc lap
+        # luc depart_time, nen cac so hang cua tuyen van cong don duoc O(1) moi khach va DP van chinh xac
+        # (moi muc tieu van la tong dong gop tung tuyen) du van toc doi theo gio.
+        arrive, leg_kg, _ = travel(self.prev, c, self.t, inst)
+        self.emit += leg_kg
         et, lt = inst.tw_specified[c]
         eta, ltb = inst.tw_expected[c]
         self.early += max(eta - arrive, 0.0)
@@ -70,7 +78,10 @@ class _RouteState:
         fuel = cost["rho0"] * km + self.slope * self.w   # chang ve kho: xe rong
         f1 = (cost["sigma1"] * fuel + cost["sigma2"] + cost["sigma3"] * km
               + (cost["alpha"] * self.early + cost["beta"] * self.late) / MINUTES_PER_HOUR)
-        f2 = self.k_emit * km
+        if self.constant_speed:
+            f2 = self.k_emit * km
+        else:   # chang ve kho roi luc self.t (sau khi do hang khach cuoi); khong doi trang thai
+            f2 = self.emit + travel(self.prev, 0, self.t, inst)[1]
         return f1, f2, self.g3 / inst.n
 
 

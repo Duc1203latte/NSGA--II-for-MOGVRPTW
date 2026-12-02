@@ -4,6 +4,7 @@ tính giờ đến và tải trọng rồi ra 3 mục tiêu"""
 from __future__ import annotations
 import numpy as np
 from src.instance import Instance
+from src.speed import emission_factor_at, profile_of, route_start, travel
 
 MINUTES_PER_HOUR = 60.0
 
@@ -41,19 +42,21 @@ def split_capacity_time(perm: list[int], inst: Instance) -> list[list[int]]:
     - xe sẽ đến khách sau LT, mà đội xe vẫn còn xe trống.
     Giờ đến tính đúng như evaluate_routes_detail: chờ tới ETa, cộng thời gian dỡ hàng.
     """
-    v = inst.params["speed_kmh"]
     routes: list[list[int]] = []
     current: list[int] = []
     load, t, prev = 0.0, inst.depart_time, 0
     for c in perm:
-        arrive = t + inst.dist[prev, c] / v * MINUTES_PER_HOUR
+        if not current:   # tuyến chưa có khách: giờ rời kho có thể phụ thuộc khách đầu (depart_rule)
+            t = route_start(c, inst)
+        arrive = travel(prev, c, t, inst)[0]          # cùng hàm với evaluate_routes_detail và dp_split
         over_capacity = load + inst.demand[c] > inst.capacity
         too_late = arrive > inst.tw_specified[c, 1]
         fleet_left = inst.fleet_size is None or len(routes) + 1 < inst.fleet_size
         if current and (over_capacity or (too_late and fleet_left)):
             routes.append(current)
-            current, load, t, prev = [], 0.0, inst.depart_time, 0
-            arrive = t + inst.dist[0, c] / v * MINUTES_PER_HOUR
+            current, load, prev = [], 0.0, 0
+            t = route_start(c, inst)
+            arrive = travel(0, c, t, inst)[0]
         current.append(c)
         load += inst.demand[c]
         t = max(arrive, inst.tw_expected[c, 0]) + inst.service_time[c]
@@ -63,11 +66,8 @@ def split_capacity_time(perm: list[int], inst: Instance) -> list[list[int]]:
     return routes
 
 def emission_factor(params: dict) ->float:
-    v = params["speed_kmh"]
-    p, q = params["emission"]["phi"], params["emission"]["psi"]
-    phi = p["c0"] + p["c1"] * v**3 + p["c2"] / v
-    psi = q["d0"] + q["d1"] * v + q["d2"] * v**2 + q["d3"] / v
-    return phi * psi
+    """Hệ số phát thải [g/km] ở vận tốc hằng speed_kmh. Mô hình time_dependent dùng emission_factor_at(v) từng ô."""
+    return emission_factor_at(params["speed_kmh"], params["emission"])
 
 def satisfaction(t: float, et: float, eta: float, ltb: float, lt: float) -> float:
     '''Hàm hình thang W(t), thang 0 -100'''
@@ -91,7 +91,8 @@ def evaluate_routes_detail(routes: list[list[int]], inst: Instance) -> dict:
     '''Tính mọi thứ từ một bộ tuyến có sẵn. Mọi đường tính toán đều đi qua hàm này.'''
     _check_routes(routes, inst)
     cost = inst.params["cost"]
-    v = inst.params["speed_kmh"]
+    constant_speed = profile_of(inst.params).constant
+    emission_kg = 0.0  # chỉ dùng khi vận tốc đổi theo giờ: khí thải cộng từng đoạn của từng chặng
     sat_at_arrival = inst.params["satisfaction_time"] == "arrival"
     fuel_slope = (cost["rho_star"] - cost["rho0"]) / inst.capacity  # L/km trên mỗi kg hàng
 
@@ -102,11 +103,13 @@ def evaluate_routes_detail(routes: list[list[int]], inst: Instance) -> dict:
     sat_sum = 0.0      # tổng W của mọi khách, dùng cho f3
     arrival = np.full(inst.n + 1, np.nan)  # giờ đến từng khách, ô 0 (kho) để trống
     route_lengths, route_loads = [], []
+    route_departs = []                           # giờ rời kho của từng tuyến
 
     for route in routes:
         load = float(inst.demand[route].sum())  # xe rời kho chở đủ hàng cho cả tuyến
         route_loads.append(load)
-        t = inst.depart_time                     # giờ xe rời điểm hiện tại
+        t = route_start(route[0], inst)          # giờ xe rời điểm hiện tại (kho: depart_rule)
+        route_departs.append(t)
         prev = 0                                 # điểm hiện tại, bắt đầu từ kho
         length = 0.0
 
@@ -115,7 +118,8 @@ def evaluate_routes_detail(routes: list[list[int]], inst: Instance) -> dict:
             length += d
             fuel_l += d * (cost["rho0"] + fuel_slope * load)   # tải tính trước khi giao cho c
 
-            arrive = t + d / v * MINUTES_PER_HOUR               # v tính km/h, đổi ra phút
+            arrive, leg_kg, _ = travel(prev, c, t, inst)         # giờ đến (phút) và khí thải của chặng
+            emission_kg += leg_kg
             arrival[c] = arrive
             et, lt = inst.tw_specified[c]
             eta, ltb = inst.tw_expected[c]
@@ -134,6 +138,8 @@ def evaluate_routes_detail(routes: list[list[int]], inst: Instance) -> dict:
 
         d = inst.dist[prev, 0]                                   # chặng về kho, lúc này xe rỗng
         length += d
+        if not constant_speed:                                   # xe rời khách cuối lúc t (sau khi dỡ hàng)
+            emission_kg += travel(prev, 0, t, inst)[1]
         fuel_l += d * (cost["rho0"] + fuel_slope * load)
 
         route_lengths.append(length)
@@ -145,13 +151,17 @@ def evaluate_routes_detail(routes: list[list[int]], inst: Instance) -> dict:
     F4 = (cost["alpha"] * early_min + cost["beta"] * late_min) / MINUTES_PER_HOUR  # phạt, phút -> giờ
 
     f1 = F1 + F2 + F3 + F4
-    f2 = emission_factor(inst.params) * total_km / inst.params["emission"]["grams_per_kg"]  # g -> kg
+    if constant_speed:
+        f2 = emission_factor(inst.params) * total_km / inst.params["emission"]["grams_per_kg"]  # g -> kg
+    else:
+        f2 = emission_kg                         # đã đổi sang kg trong travel
     f3 = sat_sum / 100.0 / inst.n                # thang 0-1, chiều max
 
     return {
         "routes": routes,
         "route_lengths": route_lengths,
         "route_loads": route_loads,
+        "route_departures": route_departs,
         "arrival_times": arrival,
         "n_vehicles": len(routes),
         "satisfaction_time": inst.params["satisfaction_time"],
