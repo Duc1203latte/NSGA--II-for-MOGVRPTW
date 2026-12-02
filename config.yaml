@@ -17,6 +17,25 @@ cost:
 
 speed_kmh: 40         # km/giờ, vận tốc cố định trên mọi cung đường
 
+# Mô hình vận tốc. Mặc định constant = vận tốc speed_kmh ở trên (mô hình chính của bài báo). Thí nghiệm riêng
+# (--exp riêng): time_dependent. Quy ước tính giờ đến và khí thải: src/speed.py.
+speed_model:
+  type: constant              # constant | time_dependent
+  base_kmh: 40                # time_dependent: v(t) = (1 - theta(t)) * base_kmh (type constant dùng speed_kmh)
+  bin_minutes: 15             # ngày chia thành các ô này; trong ô vận tốc không đổi = v tại GIỮA ô; chặng vắt
+                              # qua nhiều ô thì lái từng đoạn (quy ước của nhóm, bài Wang không nêu; đảm bảo FIFO)
+  weather: sunny              # chọn bảng trong theta_breakpoints; thêm thời tiết khác chỉ cần thêm bảng
+  day_start_hour: null        # Solomon: phút 0 ứng với mấy giờ trong ngày. null + time_dependent => báo lỗi.
+                              # case29 dùng giờ thật (phút kể từ nửa đêm) nên bỏ qua khoá này
+  theta_breakpoints:          # Wang et al. 2026 (Sustainability 18, 5319) Eq. 8; mỗi dòng [từ_giờ, đến_giờ, a, b]:
+    sunny:                    #   theta = a*t + b với t là giờ thập phân trong ngày, trên [từ, đến)
+      - [0, 6, 0.0, 0.0]
+      - [6, 8, 0.225, -1.35]
+      - [8, 12, -0.05, 0.85]
+      - [12, 18, 0.03333333333333333, -0.15]   # t/30 - 0.15
+      - [18, 22, -0.1125, 2.475]
+      - [22, 24, 0.0, 0.0]
+
 # Thời điểm dùng để tính mức hài lòng W của mỗi khách. Hai cách chỉ khác nhau ở f3.
 #   arrival       : tính theo giờ xe đến. Đến sớm bị trừ hài lòng (và bị phạt chờ ở F4)
 #   service_start : tính theo giờ bắt đầu dỡ hàng = max(giờ đến, ETa).

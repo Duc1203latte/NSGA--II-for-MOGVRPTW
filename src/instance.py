@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 import vrplib
 import yaml
+from src.speed import build_profile
 
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG_PATH = ROOT / "config.yaml"
@@ -46,7 +47,7 @@ def load_instance(name: str, n: int, cfg: dict | None = None) -> Instance:
     _check_instance(inst)
     return inst
 
-def _model_params(cfg: dict) -> dict:
+def _model_params(cfg: dict, kind: str) -> dict:
     sat_time = cfg["satisfaction_time"]
     if sat_time not in SATISFACTION_TIMES:
         raise ValueError(f"satisfaction_time = {sat_time!r}, chỉ nhận {SATISFACTION_TIMES}")
@@ -56,6 +57,8 @@ def _model_params(cfg: dict) -> dict:
     return {
         "cost": cfg["cost"],
         "speed_kmh": cfg["speed_kmh"],
+        "speed_model": cfg.get("speed_model") or {"type": "constant"},
+        "speed_profile": build_profile(cfg, kind),   # dựng một lần mỗi instance; xem src/speed.py
         "emission": cfg["emission"],
         "satisfaction_time": sat_time,
         "split_rule": split_rule,
@@ -94,7 +97,7 @@ def _load_solomon(name: str, n: int, cfg: dict) -> Instance:
         capacity=float(sc["capacity_kg"]),
         fleet_size=sc["fleet_size"],
         depart_time=_depart_time(sc["depart"], tw_expected),
-        params=_model_params(cfg),
+        params=_model_params(cfg, "solomon"),
     )
 
 def _load_case29(n: int, cfg: dict) -> Instance:
@@ -130,7 +133,7 @@ def _load_case29(n: int, cfg: dict) -> Instance:
         capacity=float(cc["capacity_kg"]),
         fleet_size=cc["fleet_size"],
         depart_time=_depart_time(cc["depart"], tw_expected),
-        params=_model_params(cfg),
+        params=_model_params(cfg, "case29"),
     )
 
 def _check_instance(inst: Instance) -> None:
