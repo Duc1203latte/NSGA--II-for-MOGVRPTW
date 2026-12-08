@@ -198,12 +198,20 @@ def mutation_rate(inst: Instance, cfg: dict) -> float:
 def make_offspring(pop: list[np.ndarray], rank: np.ndarray, crowd: np.ndarray,
                    cfg: dict, pm: float, rng: np.random.Generator,
                    W: np.ndarray | None = None, rate_fn=None,
-                   child_W_out: list | None = None) -> list[np.ndarray]:
+                   child_W_out: list | None = None, inst: Instance | None = None) -> list[np.ndarray]:
     """W, rate_fn, child_W_out chỉ dùng khi bật cải tiến TV4; để mặc định thì đi đúng đường baseline.
     rate_fn(rank_p1, rank_p2) -> (pc, pm) cho mỗi cặp ghép (adaptive_rates).
-    child_W_out: list nhận trọng số DP của từng con (cùng thứ tự với children)."""
+    child_W_out: list nhận trọng số DP của từng con (cùng thứ tự với children).
+    inst chỉ cần khi bật TV3 route_crossover (BCRC phải cắt tuyến)."""
     p = cfg["nsga2"]
     cross = ox if p["crossover"] == "ox" else obx
+    imp = cfg.get("improvements", {})
+    if imp.get("route_crossover", False):  # --- TV3 route_crossover: mỗi cặp dùng BCRC với xác suất p_route
+        from src.improvements.route_crossover import bcrc
+        p_route, base_cross = imp["route_crossover_params"]["p_route"], cross
+
+        def cross(a, b, r):
+            return bcrc(a, b, r, inst) if r.random() < p_route else base_cross(a, b, r)
     children: list[np.ndarray] = []
     while len(children) < len(pop):
         i1 = tournament(rank, crowd, p["tournament_size"], rng)
@@ -269,6 +277,9 @@ def run(inst: Instance, cfg: dict, seed: int) -> dict:
     use_archive = div is not None and div["archive"]
     if div is not None:
         diversity.check_params(div)
+    if imp.get("route_crossover", False):
+        from src.improvements.route_crossover import check_params
+        check_params(imp["route_crossover_params"])
     use_dp, use_adaptive = bool(imp.get("dp_split", False)), bool(imp.get("adaptive_rates", False))
     # --- TV4 dp_split có hai chế độ: every_eval (chấm mọi cá thể bằng DP) và polish (chỉ sau thế hệ cuối)
     use_polish = False
@@ -339,7 +350,7 @@ def run(inst: Instance, cfg: dict, seed: int) -> dict:
                 return pc_, pm_
 
         child_W = [] if use_dp else None
-        children = make_offspring(pop, rank, crowd, cfg, pm, rng, W, rate_fn, child_W)
+        children = make_offspring(pop, rank, crowd, cfg, pm, rng, W, rate_fn, child_W, inst)
         W_child = np.array(child_W) if use_dp else None
         if ls is None:
             F_child, CV_child = evaluate_population(children, inst, W_child, scales)

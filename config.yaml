@@ -132,6 +132,10 @@ improvements:
     k: 1                      # láng giềng thứ k; hoà thì xét tiếp k+1, k+2... như SPEA2
     archive: true             # true: giữ external archive, kết quả cuối là archive
     archive_size: 80          # = n_pop, để số điểm trả về ngang baseline (HV không thiên vị)
+  # TV3 làm thêm: lai ghép giữ nguyên tuyến (BCRC), mặc định tắt. Xem src/improvements/route_crossover.py
+  route_crossover: false
+  route_crossover_params:
+    p_route: 0.5              # xác suất một cặp ghép dùng BCRC; còn lại dùng nsga2.crossover (OX)
   adaptive_rates: false       # Pc/Pm thich nghi theo hang, tach rieng khoi dp_split
   adaptive_params:
     pc_min: 0.6               # pc = pc_min + (pc_max - pc_min) * r / R, r = hang tot nhat cua cha me
