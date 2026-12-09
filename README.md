@@ -1154,6 +1154,115 @@ khoảng 40 km/h lúc 6:00, 22 km/h lúc 8:00, 30 km/h lúc 12:00.
   lần thời gian của polish (`docs/ablation_results.md` mục 7).
 - *Câu hỏi:* có mức nào giữ được phần lợi của `every_eval` với chi phí gần polish không.
 
+#### Kết quả TV4 (nhánh `feat/tv4-time-speed`, 2/12; TV1 chạy lại kiểm tra 9/12)
+
+Chi tiết đầy đủ ở `docs/tv4_time_speed.md` và `docs/tv4_periodic_dp.md`.
+
+**Đã làm gì.**
+
+- **Vận tốc theo giờ** (khoá `speed_model` trong config, mặc định `type: constant`; code `src/speed.py`):
+  - v(t) = (1 − θ(t)) × 40 km/h, θ(t) của Wang 2026, trời nắng;
+  - ngày chia thành ô 15 phút, trong ô vận tốc bằng v tại giữa ô, chặng vắt qua nhiều ô thì tính từng đoạn
+    (quy ước của nhóm, bài Wang không nói); xe rời muộn hơn không bao giờ đến sớm hơn;
+  - một hàm `travel()` duy nhất tính giờ đến và khí thải của một chặng, dùng chung cho `evaluate_routes_detail`,
+    `split_capacity_time` và `dp_split`;
+  - f1, f3 và các chỉnh sửa ở mục "Chỉnh sửa bài báo" giữ nguyên, chỉ vận tốc đổi; khí thải cộng theo từng đoạn;
+  - `speed_model` đã thêm vào `MODEL_KEYS`, mỗi thí nghiệm có `--exp` riêng; mới chạy case29 (Solomon cần chọn
+    phút 0 ứng với mấy giờ, khoá `speed_model.day_start_hour`, hiện để trống thì báo lỗi).
+- **Luật giờ rời kho** (`speed_model.depart_rule`, chỉ dùng được với vận tốc theo giờ):
+  - `fixed` (mặc định): mọi xe rời kho lúc 6:00 như trước;
+  - `latest_feasible`: mỗi xe rời kho **muộn nhất** sao cho đến khách đầu không sau ETa, nhưng không sớm hơn 6:00.
+    Đây là một luật cố định, thuật toán không được chọn giờ rời. Giờ rời chỉ phụ thuộc khách đầu, nên DP vẫn chính xác.
+- **DP định kỳ** (`dp_split_params.mode: periodic`, `dp_period`, `dp_scope`): tiến hoá như baseline, mỗi N thế hệ
+  chạy bước polish trên front 1 và thêm các lời giải DP vào quần thể trước bước chọn lọc.
+
+**Kiểm tra (TV1, 9/12).**
+
+- `pytest` 490 test pass trên nhánh; sau khi merge với TV2 là 554 test pass.
+- Tắt cờ (vận tốc hằng, `fixed`, polish): trùng từng bit với `results/final_g200` (case29, R201-50, C102-25;
+  baseline và I+D+P; seed 0–1), cả trước và sau khi merge với TV2.
+- Chạy lại toàn bộ thí nghiệm (`tdsp_*` và `dp_periodic`, lưu ở `results/`): mọi số trong hai file tài liệu của
+  TV4 **trùng đến chữ số cuối**, trừ cột thời gian chạy (khác máy).
+- Bật cùng lúc cờ của TV2 và TV4 (`route_ls` + periodic, `route_ls` + `final_ls` + vận tốc theo giờ, periodic +
+  `final_ls` + rời muộn nhất): chạy được, mọi cá thể cuối chấm lại ra đúng F đã lưu.
+- TV4 không có `results/final_g200` nên đã chạy lại bản vận tốc hằng để so (`tdsp_const_*`). TV1 đối chiếu: tương
+  quan f1–f2 gộp của bản chạy lại (0.944 baseline, 0.957 I+D+P) trùng với `final_g200`. Số 0.93 ghi ở mục TV1 phía
+  trên là của baseline giai đoạn 1 (code và seed khác).
+
+**1. I+D+P vẫn hơn baseline trên mô hình vận tốc theo giờ** (case29; HV chuẩn hoá trong riêng từng thí nghiệm).
+
+| Thí nghiệm | baseline (HV) | I+D+P (HV) | p (HV) | p (IGD) |
+|---|---|---|---|---|
+| 200 thế hệ, 20 seed | 0.691 ± 0.099 | 0.940 ± 0.087 | <0.001 | <0.001 |
+| 1000 thế hệ, 10 seed | 0.671 ± 0.085 | 0.776 ± 0.112 | 0.041 | 0.059 |
+| rời muộn nhất, 200 thế hệ, 20 seed | 0.471 ± 0.147 | 0.917 ± 0.166 | <0.001 | <0.001 |
+
+**2. Tương quan f1–f2 trên front cuối** (200 thế hệ, 20 seed). "Gộp": Pearson trên điểm front của mọi seed gộp lại.
+"Theo run": tính trong từng run rồi lấy trung bình, phản ánh đánh đổi bên trong một front.
+
+| Cấu hình | vận tốc hằng: gộp / theo run | theo giờ, rời 6:00: gộp / theo run | theo giờ, rời muộn nhất: gộp / theo run |
+|---|---|---|---|
+| baseline | 0.944 / 0.917 ± 0.099 | 0.919 / 0.739 ± 0.428 | 0.176 / −0.580 ± 0.368 |
+| I+D+P | 0.957 / 0.727 ± 0.258 | 0.925 / 0.708 ± 0.410 | 0.170 / −0.729 ± 0.132 |
+
+**3. Giá trị tốt nhất** (I+D+P, 200 thế hệ, trung bình qua 20 seed).
+
+| Mô hình | min f1 | min f2 (kg) | max f3 |
+|---|---|---|---|
+| vận tốc hằng | 2309.9 | 204.2 | 0.866 |
+| theo giờ, rời 6:00 | 2292.0 | 257.6 | 0.890 |
+| theo giờ, rời muộn nhất | 2196.3 | 261.3 | 1.000 (mọi seed) |
+
+**4. DP định kỳ** (vận tốc hằng, nền I+D, 20 seed; ΔHV và p so với P, rank-sum; thời gian là tỉ lệ so với P).
+
+| Instance | EE (DP mọi lần chấm) | N10 | N25 | N50 |
+|---|---|---|---|---|
+| RC201-100 | +0.146, p<0.001, 15–21× | −0.032, p=0.08, 8.1–11.8× | −0.029, p=0.13, 3.6–5.6× | −0.024, p=0.23, 2.1–2.5× |
+| R201-50 | +0.069, p<0.001, 10–14× | +0.000, p=0.85, 5.6–7.1× | +0.003, p=0.91, 2.6–3.0× | +0.004, p=0.57, 1.6–1.9× |
+
+(Cột thời gian ghi khoảng giữa máy TV4 và máy TV1.)
+
+**Kết luận.**
+
+1. **Chỉ đổi vận tốc theo giờ thì f2 chưa tách khỏi f1.** Khi mọi xe rời kho 6:00, tương quan gộp chỉ giảm
+   0.03 (0.957 → 0.925); gần như mọi km nằm trong 6h–12h nên mọi tuyến chịu cùng một dải vận tốc, và km vẫn quyết
+   định cả f1 lẫn f2. Lời giải min f2 có né giờ chậm nhưng rất ít: thấp hơn min f1 khoảng 1% g CO2/km (6.6–9.5
+   g/km, p<0.005). Vì vậy câu "đổi vận tốc thì bài toán về đúng ba mục tiêu" (mục TV1 ở trên) **không đúng** ở
+   dạng này.
+2. **f2 tuyệt đối tăng khoảng 25%** (204 → 258 kg) vì xe chạy ở 22–30 km/h, nơi hệ số phát thải cao hơn ở 40 km/h;
+   f1 gần như không đổi vì F1 (nhiên liệu) của bài gốc không phụ thuộc vận tốc.
+3. **Với luật rời muộn nhất, tương quan theo run chuyển sang âm** (−0.73 với I+D+P): trong một front, f1 và f2
+   đánh đổi nhau thật. Nhưng phần lớn thay đổi đến từ chính luật: min f1 giảm 4% chủ yếu vì phạt đến sớm giảm từ
+   91 xuống 4.4 CNY, f3 = 1.0 ở mọi seed nên mục tiêu f3 bão hoà. Luật này chưa chạy được với vận tốc hằng, nên
+   **chưa tách được** phần nào do luật, phần nào do vận tốc. Trong mô hình này xe chờ không tốn nhiên liệu hay
+   khí thải, nên rời muộn không bị tính chi phí gì.
+4. **I+D+P vẫn hơn baseline** trên cả ba mô hình. Ở 1000 thế hệ khoảng cách nhỏ hơn và chỉ 10 seed (p = 0.041).
+5. **DP định kỳ không giữ được phần lợi của `every_eval`**: trên RC201-100 cả ba mức N còn thấp hơn P (không có ý
+   nghĩa thống kê), trên R201-50 giữ được 1–6% phần lợi; chi phí tăng gần tuyến tính theo số lần gọi DP. Cấu hình
+   cuối giữ P (polish).
+
+**Quyết định.**
+
+- Mô hình chính **giữ vận tốc hằng** (để so với bài báo). Vận tốc theo giờ là thí nghiệm riêng trong báo cáo.
+- Cấu hình cuối **giữ I+D+P**, DP vẫn ở chế độ polish.
+- Luật `latest_feasible` là một thay đổi mô hình, **nhóm chưa chốt** có đưa vào báo cáo không. Nếu đưa vào thì
+  phải gọi đúng là "một luật giờ rời cố định", không phải "xe chọn giờ rời tối ưu", và nên chạy thêm bản đối chứng
+  vận tốc hằng + rời muộn nhất (khi vận tốc hằng, giờ rời muộn nhất là ETa − d/v·60) để tách tác dụng của luật khỏi
+  tác dụng của vận tốc.
+
+Chạy lại (PowerShell, đặt `$env:OMP_NUM_THREADS=1; $env:PYTHONUTF8=1` trước):
+
+```powershell
+python -m scripts.final_runs run --exp tdsp_g200  --seeds 0-19 --configs baseline,IDP --instances case29-29 --set speed_model.type=time_dependent
+python -m scripts.final_runs run --exp tdsp_g1000 --seeds 0-9  --configs baseline,IDP --instances case29-29 --set speed_model.type=time_dependent --set nsga2.n_gen=1000
+python -m scripts.final_runs run --exp tdsp_const_g200  --seeds 0-19 --configs baseline,IDP --instances case29-29
+python -m scripts.final_runs run --exp tdsp_const_g1000 --seeds 0-9  --configs baseline,IDP --instances case29-29 --set nsga2.n_gen=1000
+python -m scripts.final_runs run --exp tdsp_late_g200 --seeds 0-19 --configs baseline,IDP --instances case29-29 --set speed_model.type=time_dependent --set speed_model.depart_rule=latest_feasible
+python -m scripts.tv4_time_speed_report
+python -m scripts.tv4_periodic_dp run --seeds 0-19
+python -m scripts.tv4_periodic_dp report
+```
+
 ### Lịch gợi ý
 
 | Ngày | Việc |
