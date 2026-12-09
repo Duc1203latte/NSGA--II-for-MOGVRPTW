@@ -280,23 +280,125 @@ Lệnh in ra `1810` là môi trường đã sẵn sàng.
 Phiên bản thư viện được ghim cố định trong `requirements.txt` để cả nhóm chạy ra cùng kết quả. Muốn
 thêm thư viện mới thì hỏi cả nhóm trước.
 
-## Cấu trúc thư mục
+## Cấu trúc thư mục và cách đọc code
+
+Cập nhật 9/12, sau khi merge phần làm thêm của TV2 và TV4. File không di chuyển; mục này chỉ là bản đồ để rà code.
+
+### Cây thư mục
+
+Code trong `src/` xếp theo bốn tầng. Tầng mô hình (`instance`, `speed`, `decoder`) không import gì của thuật toán.
+`nsga2.py` gọi các cải tiến, cải tiến gọi ngược xuống decoder. Ngoại lệ duy nhất: `diversity.py` và `metrics.py`
+mượn hàm `domination_matrix` của `nsga2.py`.
 
 ```
+config.yaml            mọi tham số (mô hình, thuật toán, cờ cải tiến); không hardcode số trong code
 data/
-  solomon/        56 instance Solomon bản 100 khách
-  paper/          số liệu gõ lại từ bài báo (case thực tế, tuyến mẫu, bảng kết quả)
+  solomon/             56 instance Solomon bản 100 khách (bản 25, 50 lấy khách đầu)
+  paper/               số liệu gõ lại từ bài báo: case29, tuyến mẫu phụ lục B, bảng kết quả
 src/
-  instance.py     đọc instance, sinh hai khung giờ
-  decoder.py      hoán vị -> tuyến -> ba hàm mục tiêu
-  nsga2.py        NSGA-II baseline
-  metrics.py      HV, IGD, SP, SC, DM
-  runner.py       chạy nhiều run, lưu kết quả thô
-  improvements/   bốn cải tiến, mỗi cải tiến một file
-scripts/          script chạy thử, chạy bằng python -m scripts.<tên>
-tests/            test tự động
-results/          kết quả chạy, không đưa lên git
+  # Tầng 1: mô hình bài toán
+  instance.py          load_instance: đọc dữ liệu, đổi đơn vị MỘT LẦN, sinh hai khung giờ, ma trận khoảng cách
+  speed.py             travel: giờ đến và khí thải của một chặng (vận tốc hằng hoặc theo giờ), giờ rời kho
+  decoder.py           split (hoán vị -> tuyến), evaluate_routes_detail (tuyến -> f1, f2, f3)
+  # Tầng 2: thuật toán
+  nsga2.py             sắp xếp không trội, crowding, chọn lọc, lai ghép, đột biến, vòng lặp run()
+  # Tầng 3: cải tiến, mỗi cái bật tắt bằng một cờ, tắt hết = baseline
+  improvements/
+    init_smart.py      I  (TV2) khởi tạo nearest-neighbor + theo khung giờ + ngẫu nhiên
+    local_search.py    L  (TV2) 2-opt, Or-opt trong từng tuyến
+    route_ls.py        (TV2, làm thêm) relocate, swap, 2-opt* giữa hai xe
+    tv2_hooks.py       lớp dán: gắn ba file trên vào nsga2.run
+    diversity.py       D  (TV3) SDE / kNN density thay crowding, external archive
+    dp_split.py        P  (TV4) split tối ưu bằng quy hoạch động; polish, every_eval, periodic
+    adaptive.py        A  (TV4) Pc/Pm thích nghi (đã tắt trong cấu hình cuối)
+  # Tầng 4: đo và chạy thí nghiệm
+  metrics.py           HV, IGD (qua pymoo), SP, SC, DM; chuẩn hoá min-max
+  runner.py            run_config (chạy nhiều seed, lưu .pkl), analyze (bảng HV/IGD, rank-sum), MODEL_KEYS
+scripts/               chạy bằng python -m scripts.<tên>; xem bảng phân nhóm bên dưới
+tests/                 pytest; test_decoder.py là cổng kiểm tra mục 6
+docs/                  báo cáo từng giai đoạn và từng thành viên; xem bảng bên dưới
+results/               kết quả thô (.pkl, .csv), không đưa lên git
 ```
+
+### Luồng một lần chạy
+
+```
+python -m scripts.final_runs run ...  (hoặc python -m src.runner)
+ └─ runner.apply_overrides(config, --set)        ghi đè config cho riêng lần chạy
+ └─ instance.load_instance(name, n, cfg)         -> Instance (đơn vị nội bộ: phút, kg, km)
+ └─ runner.run_config -> nsga2.run(inst, cfg, seed)
+      1. khởi tạo quần thể          rng.permutation, hoặc init_smart (cờ I)
+      2. chấm điểm                  evaluate_population -> decoder.evaluate_detail
+                                       split_capacity_time -> evaluate_routes_detail -> speed.travel
+                                    (DP every_eval: dp_split.evaluate_dp thay cho split)
+      3. lặp n_gen thế hệ:
+           rank_and_crowding        hạng không trội + crowding (hoặc mật độ SDE, cờ D)
+           make_offspring           giải đấu 2 -> OX -> đột biến (inversion/swap)
+           local search tuỳ chọn    local_search_children (L) hoặc route_ls_children (route_ls)
+           chấm con                 evaluate_population
+           periodic_injection       (DP định kỳ) thêm lời giải DP vào pool
+           select_survivors         loại trùng + environmental_selection, giữ n_pop
+      4. sau thế hệ cuối            polish_front (P) -> final_route_ls (final_ls)
+      5. trả dict                   pop, F (min: f1, f2, 1 - f3), CV, front, history, n_evals, ...
+ └─ lưu results/<exp>/<instance>/<cấu hình>/seed_XX.pkl
+ └─ runner.analyze -> metrics.*                  HV, IGD, SP, DM, rank-sum giữa các cấu hình
+```
+
+Ba mảng đi song song với quần thể trong `nsga2.run`, cùng bị lọc theo chỉ số `keep` mỗi thế hệ: `F` (mục tiêu),
+`W` (trọng số DP, chỉ khi bật dp_split), `R` (bộ tuyến riêng, chỉ khi bật route_ls/final_ls). Chỗ hay sai khi sửa
+`nsga2.py` là thêm cá thể vào `merged` mà quên kéo dài `W` hoặc `R` cho thẳng hàng.
+
+Trong `nsga2.run`, mỗi chỗ cắm cải tiến có comment `# --- TV2`, `# --- TV3`, `# --- TV4`. Tìm các dấu này là thấy
+hết chỗ code khác baseline.
+
+### Thứ tự đọc để rà code
+
+Đọc từ dưới lên, mỗi bước chạy test tương ứng trước khi sang bước sau.
+
+| Bước | Đọc | Kiểm điều gì | Test |
+|---|---|---|---|
+| 1 | `config.yaml` | tham số khớp Table 2 của bài báo; mọi cờ cải tiến mặc định `false` | |
+| 2 | `src/instance.py` | đổi đơn vị chỉ ở đây (giờ -> phút, tấn -> kg); khung `[ET, LT]` nới 30 phút, clamp về 0 | `test_decoder.py` |
+| 3 | `src/speed.py` | `travel`: vận tốc hằng giữ đúng `t + d / v * 60`; theo giờ thì ô 15 phút, FIFO | `test_time_speed.py`, `test_depart_rule.py` |
+| 4 | `src/decoder.py` | `split_capacity_time` mô phỏng thời gian giống hệt `evaluate_routes_detail`; F4 chia 60; f3 thang 0–1 | `test_decoder.py` (cổng mục 6) |
+| 5 | `src/nsga2.py`, phần trên `run` | sắp xếp không trội có ràng buộc (CV = số xe vượt), crowding, OX, đột biến, loại trùng | `test_nsga2.py` |
+| 6 | `src/nsga2.py`, hàm `run` | luồng ở trên; tắt mọi cờ thì chỉ còn đường baseline | `test_tv2_integration.py`, `test_tv4_integration.py` (so với mốc trong `tests/fixtures/`) |
+| 7 | `src/improvements/` theo thứ tự I, D, P, rồi L, route_ls, A | mỗi file độc lập, chỉ được gọi từ `nsga2.run`; `dp_split._RouteState` phải khớp `evaluate_routes_detail` | `test_init_smart.py`, `test_diversity.py`, `test_dp_split.py`, `test_periodic_dp.py`, `test_local_search.py`, `test_route_ls.py`, `test_adaptive.py` |
+| 8 | `src/metrics.py`, `src/runner.py` | chuẩn hoá theo mọi điểm của mọi front; reference set = phần không trội; `MODEL_KEYS` chặn so hai mô hình khác nhau | `test_metrics.py`, `test_runner.py` |
+| 9 | `scripts/final_runs.py`, `scripts/plot_final.py` | cấu hình cuối I+D+P định nghĩa ở đâu (`CONFIGS`, dùng `GROUPS` của `ablation.py`) | |
+
+Chạy toàn bộ: `python -m pytest -q` (554 test, khoảng 2 phút). Hai chỗ cần soi kỹ nhất vì sai thì không tự lộ:
+mô phỏng thời gian phải giống nhau ở ba nơi (`split_capacity_time`, `evaluate_routes_detail`,
+`dp_split._RouteState`), và ba mảng `F`, `W`, `R` phải luôn thẳng hàng với quần thể.
+
+### Các script
+
+`scripts/` để phẳng; bảng này chia nhóm theo công dụng. Nhóm "đang dùng" là các script sinh ra số liệu trong báo cáo cuối.
+
+| Nhóm | Script | Dùng để |
+|---|---|---|
+| Đang dùng: chạy | `final_runs` | giai đoạn 4: baseline, I+D+P, ILDP trên 10 instance; cũng dùng cho thí nghiệm vận tốc theo giờ (`--instances`, `--set`) |
+| | `ablation` (dùng `tv3_ablation`, `tv4_tune_configs`) | giai đoạn 3: ablation 5 nhóm I, L, D, P, A; định nghĩa `GROUPS` mà `final_runs` dùng lại |
+| | `tv2_extra_runs` | làm thêm TV2: `route_ls`, `final_ls`, so cùng số lần đánh giá / cùng thời gian |
+| | `tv4_periodic_dp` | làm thêm TV4: DP định kỳ |
+| Đang dùng: bảng, hình | `plot_final` | hình f01–f11 cho báo cáo và slide (`docs/figures/final/`) |
+| | `tv4_time_speed_report` | bảng và hình của thí nghiệm vận tốc theo giờ |
+| | `tv4_time_speed_example` | ví dụ tính tay một tuyến case29 theo vận tốc theo giờ |
+| Kiểm tra, mốc hồi quy | `smoke_phase0` | chạy thử decoder giai đoạn 0 |
+| | `tv2_regression_snapshot`, `make_tv4_fixture` | sinh mốc "tắt hết cờ" cho test tích hợp |
+| | `tv2_dp_compat_check` | kiểm local search + dp_split sau khi merge |
+| Lịch sử giai đoạn 2–3 (giữ để tái lập số trong `docs/`) | `run_tv2_experiments`, `tv2_harness`, `plot_tv2_results` | thí nghiệm TV2 giai đoạn 2 (harness tạm trước khi có `nsga2.run`) |
+| | `tv4_report`, `tv4_figures`, `tv4_diagnose`, `tv4_split_lateness`, `tv4_polish_offline` | thí nghiệm, hình, chẩn đoán của TV4 giai đoạn 2–3 |
+| | `tv4_tune_configs`, `tv4_tune_run`, `tv4_cpu_cost`, `tv4_combo_rc201` | tuning giai đoạn 3 và đo chi phí CPU |
+
+### Tài liệu trong `docs/`
+
+| Giai đoạn | File |
+|---|---|
+| 2 (cải tiến từng nhánh) | `tv2_report.md`, `tv2_results/`, `tv3_report_section.md`, `TV3_BaoCao_Diversity.docx`, `tv4_results.md`, `tv4_report_section.md`, `figures/tv4/` |
+| 3 (merge, ablation) | `tv2_integration.md`, `tv2_merge_playbook.md`, `tv4_integration.md`, `ablation_results.md` (.pdf) |
+| 4 (kết quả cuối) | `final_results.md` (.pdf), `figures/final/` (kèm `captions.md`) |
+| Làm thêm | `tv2_extra_results.md`, `tv2_extra/`, `tv4_time_speed.md`, `tv4_periodic_dp.md`, `figures/tv4/time_speed.png` |
 
 ## Dữ liệu
 
