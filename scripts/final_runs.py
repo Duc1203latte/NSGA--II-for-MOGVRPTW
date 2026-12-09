@@ -40,10 +40,11 @@ def _job(args):
     run_config(exp, config_name, name, n, cfg, [seed])
     return f"{name}-{n} / {config_name} / seed {seed}"
 
-def run(exp: str, configs: list[str], seeds: list[int], overrides: list[str], workers: int) -> None:
+def run(exp: str, configs: list[str], seeds: list[int], overrides: list[str], workers: int,
+        instances: list[tuple[str, int]] | None = None) -> None:
     base_cfg = apply_overrides(load_config(), overrides)
     jobs = [(exp, name, n, c, apply_overrides(base_cfg, CONFIGS[c]), s)
-            for name, n in INSTANCES for c in configs for s in seeds]
+            for name, n in (instances or INSTANCES) for c in configs for s in seeds]
     # việc nặng chạy trước (có local search, rồi instance lớn) để các tiến trình kết thúc gần nhau
     jobs.sort(key=lambda j: (j[3] != "ILDP", -j[2]))
     with ProcessPoolExecutor(max_workers=workers) as pool:
@@ -96,6 +97,7 @@ def main(argv: list[str] | None = None) -> None:
     p_run.add_argument("--set", action="append", default=[], metavar="KHOÁ=GIÁ_TRỊ",
                        help="ghi đè cho mọi cấu hình, ví dụ nsga2.n_gen=1000")
     p_run.add_argument("--workers", type=int, default=16)
+    p_run.add_argument("--instances", help="dạng TÊN-n cách nhau bởi dấu phẩy, ví dụ case29-29; mặc định cả 10")
     p_sum = sub.add_parser("summarize")
     p_sum.add_argument("exps", nargs="+", help="tên các thí nghiệm, ví dụ final_g200 final_g1000")
     args = ap.parse_args(argv)
@@ -105,7 +107,9 @@ def main(argv: list[str] | None = None) -> None:
         unknown = set(configs) - set(CONFIGS)
         if unknown:
             raise ValueError(f"cấu hình không có: {sorted(unknown)}; chỉ nhận {list(CONFIGS)}")
-        run(args.exp, configs, parse_seeds(args.seeds), args.set, args.workers)
+        inst = None if not args.instances else [(x.rsplit("-", 1)[0], int(x.rsplit("-", 1)[1]))
+                                                for x in args.instances.split(",")]
+        run(args.exp, configs, parse_seeds(args.seeds), args.set, args.workers, inst)
     else:
         summarize(args.exps)
 
