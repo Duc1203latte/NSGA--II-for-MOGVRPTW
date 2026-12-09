@@ -1018,6 +1018,91 @@ swap, 2-opt\*), thay vì chỉ đảo thứ tự trong một tuyến như cải 
   được cải thiện; vấn đề nằm ở chi phí.
 - *Câu hỏi:* có giữ được phần lợi của L mà bỏ được phần chi phí không.
 
+#### Kết quả TV2 (nhánh `feat/tv2-inter-route`, 1/12; TV1 chạy lại kiểm tra 9/12)
+
+Chi tiết đầy đủ ở `docs/tv2_extra_results.md`, số theo từng seed ở `docs/tv2_extra/`.
+
+**Đã làm gì.**
+
+- `route_ls` (cờ `improvements.route_ls`, tham số `route_ls_params`, code `src/improvements/route_ls.py`):
+  - sau đột biến, mỗi con có xác suất `p_ls` = 0.2 được chạy local search trên **bộ tuyến**, với ba toán tử giữa
+    hai xe: relocate, swap, 2-opt\*;
+  - mỗi lần thử chỉ tính lại hai tuyến bị đổi (`dp_split.route_cost_terms`); lời giải cuối vẫn được chấm lại đầy
+    đủ bằng `evaluate_routes_detail`;
+  - lời giải được cải thiện **giữ bộ tuyến mới** (`R[i]`), không nối lại rồi cắt lại, nên không còn bị loại vì
+    cắt lại ra bộ tuyến khác như L;
+  - không bật cùng `local_search` hay archive của TV3 được (code báo lỗi).
+- `final_ls` (cờ `improvements.final_ls`): chạy cùng local search đó một lần trên front cuối (sau polish), như
+  cách P làm. Hai biến thể: `IDP_F2` (3 toán tử giữa xe) và `IDP_F5` (thêm 2-opt và Or-opt trong tuyến).
+- Cách đếm số lần đánh giá **bảo thủ**: mỗi ứng viên tính là một lần, dù chỉ tính lại hai tuyến. Vì vậy với
+  `route_ls` phải nhìn thêm thời gian chạy.
+
+**Kiểm tra (TV1, 9/12).**
+
+- `pytest` 501 test pass.
+- Tắt cả hai cờ: kết quả trùng từng bit với `results/final_g200` (case29, R201-50, C102-25; baseline và I+D+P;
+  seed 0–1).
+- Chạy lại toàn bộ thí nghiệm `tv2x_g200` (800 lượt chạy, 36 phút trên máy 20 luồng, lưu ở `results/tv2x_g200`):
+  mọi cấu hình có số thế hệ cố định **trùng từng seed** với số TV2 nộp (f1 nhỏ nhất, f2 nhỏ nhất, f3 lớn nhất, số
+  điểm front, số lần đánh giá). Chỉ hai cấu hình "cùng thời gian" khác, vì số thế hệ của chúng tính theo thời gian
+  đo trên từng máy.
+
+**So với I+D+P ở cùng 200 thế hệ** (20 seed). Ô ghi ΔHV, số seed thắng trên 20, p (rank-sum). Số của lần chạy lại.
+
+| Instance | I+D+P (HV) | `IDP_R` | `IDP_Rp005` | `IDP_F2` | `IDP_F5` | `ILDP` (L cũ) |
+|---|---|---|---|---|---|---|
+| C102-25 | 1.043 | +0.098 (20, p<0.001) | +0.074 (19, p<0.001) | +0.009 (18, p=0.10) | +0.013 (20, p=0.23) | +0.074 (20, p<0.001) |
+| R201-50 | 0.863 | +0.139 (20, p<0.001) | +0.045 (16, p=0.009) | +0.022 (20, p=0.18) | +0.020 (20, p=0.18) | +0.124 (19, p<0.001) |
+| RC201-100 | 0.673 | +0.091 (17, p<0.001) | +0.036 (13, p=0.035) | +0.012 (20, p=0.42) | +0.014 (20, p=0.36) | +0.102 (18, p<0.001) |
+| case29-29 | 0.729 | +0.142 (18, p<0.001) | +0.112 (16, p<0.001) | +0.010 (20, p=0.48) | +0.006 (19, p=0.58) | +0.069 (15, p=0.008) |
+| Số lần đánh giá / I+D+P | 1 | 8.1–8.6 | 2.8–2.9 | 1.03–1.17 | 1.03–1.17 | 3.2–6.6 |
+| Thời gian / I+D+P (máy TV1) | 1 | 1.6–3.3 | 1.2–1.6 | 1.01–1.06 | 0.98–1.06 | 2.4–5.4 |
+
+`IDP_Rp005` là `route_ls` với `p_ls` = 0.05.
+
+**So cùng chi phí**: I+D+P được chạy thêm thế hệ cho tới khi bằng chi phí của `IDP_R`. Ô ghi ΔHV của `IDP_R`,
+số seed thắng, p.
+
+| Instance | cùng số lần đánh giá (`IDP_eqR`) | cùng thời gian, máy TV2 | cùng thời gian, máy TV1 |
+|---|---|---|---|
+| C102-25 | thắng: +0.062, 20/20, p<0.001 | thắng: +0.076, 20/20, p<0.001 | thắng: +0.073, 20/20, p<0.001 |
+| R201-50 | **thua**: −0.102, 1/20, p<0.001 | thắng: +0.074, 17/20, p<0.001 | thắng: +0.038, 15/20, p=0.005 |
+| RC201-100 | **thua**: −0.127, 0/20, p<0.001 | thắng: +0.079, 17/20, p<0.001 | thắng: +0.046, 16/20, p=0.010 |
+| case29-29 | **thua**: −0.050, 5/20, p=0.027 | thắng: +0.068, 14/20, p=0.008 | thắng: +0.075, 14/20, p=0.003 |
+
+Với `IDP_Rp005`, phép so cùng thời gian **không tái lập được** trên 2/4 instance: máy TV2 thắng ở R201-50
+(p=0.025) và RC201-100 (p=0.002), máy TV1 thì ngang (p=0.15 và p=0.98).
+
+**Kết luận.**
+
+1. So cùng số thế hệ, `route_ls` tốt hơn I+D+P rõ trên cả 4 instance (ΔHV +0.09 đến +0.14, p<0.001), ngang hoặc
+   hơn L cũ mà chạy nhanh hơn L cũ (RC201-100: 67 s so với 232 s).
+2. So cùng số lần đánh giá, `route_ls` lặp lại đúng vấn đề của L: thắng C102-25, thua ba instance còn lại.
+3. So cùng thời gian, `route_ls` thắng cả 4 instance, nhưng biên độ phụ thuộc máy (R201-50 +0.074 trên máy TV2,
+   +0.038 trên máy TV1), và với `p_ls` = 0.05 thì kết luận đổi theo máy. Thời gian đo khi 16 tiến trình chạy song
+   song, nên đây là bằng chứng yếu hơn phép so theo số lần đánh giá.
+4. `final_ls` tăng HV ít (+0.006 đến +0.022). Hầu như seed nào cũng tăng (kiểm định ghép cặp signed-rank
+   p<0.001, hợp lý vì là cùng một run trước và sau), nhưng rank-sum không có ý nghĩa ở instance nào. Tốn thêm 3–17%
+   số lần đánh giá, thời gian gần như không đổi.
+5. Trên case29, 68% bước đi của `route_ls` bị loại vì vượt tải: xe đã gần đầy (8–9 xe cho 31.32 tấn, tối thiểu 8).
+
+**Quyết định.** Cấu hình cuối **giữ I+D+P**, `route_ls` và `final_ls` để tắt. Lý do: giai đoạn 3 đã tắt L vì thua
+khi so cùng số lần đánh giá, nên `route_ls` phải theo cùng quy ước; còn phép so cùng thời gian không ổn định giữa
+hai máy. Báo cáo ghi `route_ls` như thí nghiệm thêm, đặt cả ba cách so (cùng thế hệ, cùng số lần đánh giá, cùng
+thời gian) cạnh nhau và nói rõ kết luận đổi theo cách tính chi phí.
+
+Chạy lại:
+
+```powershell
+$env:OMP_NUM_THREADS=1; $env:PYTHONUTF8=1
+python -m scripts.tv2_extra_runs run --exp tv2x_g200 --seeds 0-19 --configs IDP,IDP_R,IDP_Rp005,IDP_F2,IDP_F5,ILDP
+python -m scripts.tv2_extra_runs eqcost --exp tv2x_g200 --seeds 0-19 --like IDP_R
+python -m scripts.tv2_extra_runs eqcost --exp tv2x_g200 --seeds 0-19 --like IDP_Rp005
+python -m scripts.tv2_extra_runs eqtime --exp tv2x_g200 --seeds 0-19 --like IDP_R
+python -m scripts.tv2_extra_runs eqtime --exp tv2x_g200 --seeds 0-19 --like IDP_Rp005
+python -m scripts.tv2_extra_runs summarize tv2x_g200 --ref IDP
+```
+
 ### TV3: lai ghép giữ nguyên tuyến
 
 **Việc chính: lai ghép theo tuyến**, ví dụ BCRC (best cost route crossover): con nhận nguyên một số tuyến của
