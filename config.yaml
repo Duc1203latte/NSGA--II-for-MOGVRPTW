@@ -104,6 +104,8 @@ improvements:
   local_search: false         # 2-opt và Or-opt sau đột biến
   diversity: false            # SDE / kNN density và external archive
   dp_split: false             # split tối ưu bằng quy hoạch động, Pc/Pm thích nghi
+  route_ls: false             # TV2 làm thêm: local search trên bộ tuyến (giữa các xe) sau đột biến
+  final_ls: false             # TV2 làm thêm: local search trên bộ tuyến một lần trên front cuối, như polish
   # Tham số TV2 (chỉ đọc khi cờ tương ứng bật). Là điểm khởi đầu thí nghiệm, CHƯA tuning.
   init_smart_params:
     ratios: {nn: 0.2, tw: 0.2, random: 0.6}   # tỉ lệ nearest-neighbor / theo ETa / ngẫu nhiên
@@ -125,6 +127,25 @@ improvements:
     split_drift_policy: reject  # split lại hoán vị ghép ra bộ tuyến KHÁC bộ tuyến đề xuất:
                                 #   reject          : loại bước đi (an toàn, đúng nghĩa nội tuyến)
                                 #   evaluate_actual : vẫn so sánh bằng kết quả thật của decoder
+  # Tham số TV2 làm thêm (route_ls.py). Lời giải được cải thiện GIỮ bộ tuyến mới (không cắt lại).
+  route_ls_params:
+    p_ls: 0.2                   # xác suất chạy cho mỗi con sau đột biến
+    max_candidate_evals: 40     # trần số ứng viên mỗi lần gọi (gồm cả bị loại)
+    max_accepted_moves: 5
+    operators: [relocate, swap, two_opt_star]   # chọn trong relocate, swap, two_opt_star, two_opt, or_opt
+    or_opt_lengths: [1, 2, 3]
+    acceptance: weighted        # weighted | pareto (như local_search_params)
+    weight_distribution: dirichlet
+    improvement_epsilon: 1.0e-10
+  final_ls_params:              # p_ls không dùng: mọi lời giải trên front cuối đều được chạy
+    p_ls: 1.0
+    max_candidate_evals: 40
+    max_accepted_moves: 5
+    operators: [relocate, swap, two_opt_star, two_opt, or_opt]
+    or_opt_lengths: [1, 2, 3]
+    acceptance: weighted
+    weight_distribution: dirichlet
+    improvement_epsilon: 1.0e-10
   # Tham số TV3 (chỉ đọc khi diversity bật). Chưa tuning, TV4 chỉnh ở giai đoạn 3.
   diversity_params:
     density: sde              # sde : shift-based density (phạt cá thể chỉ giỏi một mục tiêu)
