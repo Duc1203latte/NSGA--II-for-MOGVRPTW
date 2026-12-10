@@ -3,12 +3,13 @@ rồi tổng hợp kết quả thành một file CSV.
 
 Cấu hình (các nhóm I, L, D, P định nghĩa trong scripts/ablation.py):
     baseline : NSGA-II gốc, mọi cờ cải tiến tắt
-    IDP      : cấu hình cuối = init_smart + diversity (SDE k = 1, tắt archive) + dp_split polish (K = 10)
+    IDP      : init_smart + diversity (SDE k = 1, tắt archive) + dp_split polish (K = 10)
+    IDPB     : IDP + lai ghép giữ nguyên tuyến BCRC (route_crossover, p_route = 0.5), TV3 làm thêm
     ILDP     : IDP + local_search; mạnh nhất nếu so theo số thế hệ nhưng tốn 3.4-7.8 lần số lần
                đánh giá, nên chỉ chạy ở 200 thế hệ để tham khảo
 
-    python -m scripts.final_runs run --exp final_g200 --seeds 0-19 --configs baseline,IDP,ILDP
-    python -m scripts.final_runs run --exp final_g1000 --seeds 0-9 --configs baseline,IDP --set nsga2.n_gen=1000
+    python -m scripts.final_runs run --exp final_g200 --seeds 0-19 --configs baseline,IDP,IDPB,ILDP
+    python -m scripts.final_runs run --exp final_g1000 --seeds 0-9 --configs baseline,IDP,IDPB --set nsga2.n_gen=1000
     python -m scripts.final_runs summarize final_g200 final_g1000
 
 Kết quả thô: results/<exp>/<instance>/<cấu hình>/seed_XX.pkl (chạy lại thì bỏ qua seed đã có).
@@ -32,6 +33,9 @@ CONFIGS = {
     "baseline": [],
     "IDP": GROUPS["I"] + GROUPS["D"] + GROUPS["P"],
     "ILDP": GROUPS["I"] + GROUPS["L"] + GROUPS["D"] + GROUPS["P"],
+    # TV3 làm thêm: IDP + lai ghép BCRC, mỗi cặp ghép dùng BCRC với xác suất 0.5 (docs/tv3_extra_results.md)
+    "IDPB": GROUPS["I"] + GROUPS["D"] + GROUPS["P"]
+            + ["improvements.route_crossover=true", "improvements.route_crossover_params.p_route=0.5"],
 }
 METRICS = ["HV", "IGD", "SP", "DM", "n_points", "f1_min", "f2_min", "f3_max", "n_evals", "runtime_s"]
 

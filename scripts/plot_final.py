@@ -1,14 +1,17 @@
 """Hình cho báo cáo và slide giai đoạn 4.
 
-Hai nhóm hình, lưu ở docs/figures/final/:
+Bộ hình hiện tại lưu ở docs/figures/final_idpb/, với cấu hình cuối I+D+P+B (chốt 10/12, thêm lai ghép BCRC
+của TV3). Bộ hình trước đó, với cấu hình cuối I+D+P, giữ nguyên ở docs/figures/final/ và không ghi đè.
+
+Hai nhóm hình:
   Trực quan bài toán (không cần kết quả thí nghiệm, trừ hình tuyến và lịch giao):
     f01_case29_map         kho và 29 khách của case thực tế, kích thước điểm theo nhu cầu
     f02_satisfaction       hàm hài lòng W(t) và tiền phạt F4 theo giờ đến, một khách Solomon
-    f03_algorithm          sơ đồ vòng lặp NSGA-II và chỗ gắn ba cải tiến I, D, P
+    f03_algorithm          sơ đồ vòng lặp NSGA-II và chỗ gắn bốn cải tiến I, D, P, B
     f04_routes_case29      bộ tuyến của ba lời giải đầu mút (f1 nhỏ nhất, f2 nhỏ nhất, f3 lớn nhất)
     f05_timeline_case29    giờ đến từng khách so với khung giờ, lời giải f3 lớn nhất
   Kết quả:
-    f06_pareto_2d          front baseline và I+D+P (chiếu f1-f3 và f1-f2), seed có HV trung vị
+    f06_pareto_2d          front baseline và I+D+P+B (chiếu f1-f3 và f1-f2), seed có HV trung vị
     f07_pareto_3d          như trên, không gian ba mục tiêu
     f08_convergence        HV trung bình theo thế hệ, 1000 thế hệ
     f09_hv_box             phân bố HV qua 20 seed, 200 thế hệ
@@ -36,14 +39,17 @@ from matplotlib.patches import FancyArrowPatch, FancyBboxPatch, Patch
 from src.decoder import evaluate_detail, satisfaction
 from src.instance import ROOT, load_config, load_instance
 
-OUT = ROOT / "docs" / "figures" / "final"
+OUT = ROOT / "docs" / "figures" / "final_idpb"   # bộ hình cũ (cấu hình cuối I+D+P) ở docs/figures/final
 RES = ROOT / "results"
 
-# Bảng màu phân loại (đã kiểm CVD cho 3 màu đầu, mọi cặp): màu đi theo đối tượng, không theo thứ hạng
-C_BASE, C_IDP, C_ILDP, C_PAPER = "#257de0", "#f47230", "#00b894", "#6a4ce2"
+# Bảng màu phân loại: màu đi theo đối tượng, không theo thứ hạng. C_IDPB đã kiểm với 4 màu còn lại
+# (OKLab x100, mắt thường và mù màu đỏ-lục): cách nhau ít nhất 15.4
+C_BASE, C_IDP, C_ILDP, C_PAPER, C_IDPB = "#257de0", "#f47230", "#00b894", "#6a4ce2", "#c2185b"
 INK, INK2, GRID, NEUTRAL = "#191919", "#666666", "#e6e6e6", "#b5b5b5"
-NAMES = {"baseline": "NSGA-II gốc", "IDP": "I+D+P (cấu hình cuối)", "ILDP": "I+L+D+P (tham khảo)"}
-COLORS = {"baseline": C_BASE, "IDP": C_IDP, "ILDP": C_ILDP}
+FINAL = "IDPB"                      # cấu hình cuối: I+D+P + lai ghép BCRC (TV3 làm thêm, chốt 10/12)
+NAMES = {"baseline": "NSGA-II gốc", "IDP": "I+D+P", "IDPB": "I+D+P+B (cấu hình cuối)",
+         "ILDP": "I+L+D+P (tham khảo)"}
+COLORS = {"baseline": C_BASE, "IDP": C_IDP, "IDPB": C_IDPB, "ILDP": C_ILDP}
 INSTS = ["C102-25", "R201-25", "RC202-25", "C102-50", "R201-50", "RC202-50",
          "C102-100", "R201-100", "RC201-100", "case29-29"]
 
@@ -162,7 +168,8 @@ def f03_algorithm() -> None:
     _box(ax, (3.3, 3.6), 3.0, 1.0, "Decoder: hoán vị → tuyến\ncắt khi quá tải hoặc sẽ đến muộn\n→ (f1 chi phí, f2 CO₂, f3 hài lòng)")
     _box(ax, (7.1, 3.6), 2.7, 1.0, "Chọn lọc môi trường\nsắp không trội +\n[D] mật độ SDE thay crowding", True)
     _box(ax, (7.1, 1.7), 2.7, 1.0, "Giải đấu nhị phân\nchọn cha mẹ")
-    _box(ax, (3.3, 1.7), 3.0, 1.0, "Lai ghép OX (pc 0.7)\nĐột biến đảo đoạn / đổi chỗ (pm)\n→ 80 con, chấm bằng decoder")
+    _box(ax, (3.3, 1.7), 3.0, 1.0, "Lai ghép (pc 0.7): [B] 50% BCRC giữ nguyên tuyến,\n"
+                                   "50% OX; đột biến đảo đoạn / đổi chỗ (pm)\n→ 80 con, chấm bằng decoder", True)
     _box(ax, (0.2, 1.7), 2.3, 1.0, "Gộp cha mẹ + con\n(160 cá thể), bỏ trùng")
     _box(ax, (3.3, 0.1), 3.0, 1.0, "[P] Polish sau thế hệ cuối:\ncắt tuyến lại bằng quy hoạch động\nvới 10 vector trọng số", True)
     _box(ax, (7.1, 0.1), 2.7, 1.0, "Front Pareto\n(tập lời giải không trội)")
@@ -175,7 +182,7 @@ def f03_algorithm() -> None:
     ax.text(4.6, 2.95, "lặp 200 hoặc 1000 thế hệ", ha="center", fontsize=8, color=INK2, rotation=14)
     _arrow(ax, (1.35, 1.7), (3.3, 0.6), "hết thế hệ", rad=0.15)
     _arrow(ax, (6.3, 0.6), (7.1, 0.6))
-    ax.legend(handles=[Patch(fc="#fff3ec", ec=C_IDP, label="cải tiến được giữ: I, D, P"),
+    ax.legend(handles=[Patch(fc="#fff3ec", ec=C_IDP, label="cải tiến được giữ: I, D, P, B"),
                        Patch(fc="#f4f6f9", ec=NEUTRAL, label="NSGA-II gốc")],
               loc="upper left", bbox_to_anchor=(0.0, 1.06), ncol=2)
     save(fig, "f03_algorithm")
@@ -216,7 +223,7 @@ def _draw_routes(ax, inst, routes, title):
 def f04_routes_case29() -> None:
     cfg = load_config()
     inst = load_instance("case29", 29)
-    ext = _extremes("final_g1000", "case29-29", "IDP")
+    ext = _extremes("final_g1000", "case29-29", FINAL)
     heads = {"min_f1": "Chi phí nhỏ nhất", "min_f2": "Khí thải nhỏ nhất", "max_f3": "Hài lòng lớn nhất"}
     fig, axes = plt.subplots(1, 3, figsize=(15, 5.6))
     for ax, key in zip(axes, heads):
@@ -225,7 +232,7 @@ def f04_routes_case29() -> None:
         title = (f"{heads[key]}\nf1 = {d['f1']:.0f} CNY · f2 = {d['f2']:.1f} kg · f3 = {d['f3']:.3f}\n"
                  f"{d['n_vehicles']} xe · {d['total_km']:.1f} km")
         _draw_routes(ax, inst, d["routes"], title)
-    fig.suptitle("Ba lời giải đầu mút trên front của I+D+P, case thực tế (gộp 10 seed, 1000 thế hệ)\n"
+    fig.suptitle("Ba lời giải đầu mút trên front của I+D+P+B, case thực tế (gộp 10 seed, 1000 thế hệ)\n"
                  "Số trong vòng tròn là số thứ tự xe (đặt cạnh khách đầu tiên); nét đứt là chặng rời kho và về kho",
                  x=0.01, ha="left", fontsize=10.5)
     save(fig, "f04_routes_case29")
@@ -233,7 +240,7 @@ def f04_routes_case29() -> None:
 def f05_timeline_case29() -> None:
     cfg = load_config()
     inst = load_instance("case29", 29)
-    res, i = _extremes("final_g1000", "case29-29", "IDP")["max_f3"]
+    res, i = _extremes("final_g1000", "case29-29", FINAL)["max_f3"]
     d = solution_detail(res, i, inst, cfg)
     rows, y = [], 0
     for k, r in enumerate(d["routes"], 1):
@@ -276,7 +283,7 @@ PARETO_INSTS = ["C102-100", "RC201-100", "case29-29"]
 def f06_pareto_2d() -> None:
     fig, axes = plt.subplots(2, 3, figsize=(14, 8.4), gridspec_kw={"hspace": 0.32, "wspace": 0.25})
     for j, inst in enumerate(PARETO_INSTS):
-        for c in ("baseline", "IDP"):
+        for c in ("baseline", FINAL):
             s = median_seed("final_g200", inst, c)
             F = front_points(load_run("final_g200", inst, c, s))
             for ax, (a, b) in zip(axes[:, j], ((0, 2), (0, 1))):
@@ -288,10 +295,10 @@ def f06_pareto_2d() -> None:
         axes[1, j].set_ylabel("f2 khí thải, kg (nhỏ là tốt)")
         axes[1, j].set_xlabel("f1 chi phí, CNY (nhỏ là tốt)")
         axes[0, j].text(0.0, -0.13, "  ·  ".join(f"{NAMES[c].split(' (')[0]}: seed {median_seed('final_g200', inst, c)}"
-                                                 for c in ("baseline", "IDP")),
+                                                 for c in ("baseline", FINAL)),
                         transform=axes[0, j].transAxes, fontsize=8, color=INK2)
     fig.legend(handles=[Line2D([], [], ls="", marker="o", color=COLORS[c], ms=7, label=NAMES[c])
-                        for c in ("baseline", "IDP")], loc="upper left", bbox_to_anchor=(0.01, 0.955), ncol=2)
+                        for c in ("baseline", FINAL)], loc="upper left", bbox_to_anchor=(0.01, 0.955), ncol=2)
     fig.suptitle("Front cuối của run có HV trung vị: hướng tốt là góc trên trái (hàng trên) và góc dưới trái "
                  "(hàng dưới)", x=0.01, ha="left", fontsize=10.5)
     save(fig, "f06_pareto_2d")
@@ -300,7 +307,7 @@ def f07_pareto_3d() -> None:
     fig = plt.figure(figsize=(14, 5.2))
     for j, inst in enumerate(PARETO_INSTS):
         ax = fig.add_subplot(1, 3, j + 1, projection="3d")
-        for c in ("baseline", "IDP"):
+        for c in ("baseline", FINAL):
             s = median_seed("final_g200", inst, c)
             F = front_points(load_run("final_g200", inst, c, s))
             ax.scatter(F[:, 0], F[:, 1], F[:, 2], s=16, color=COLORS[c], depthshade=False, label=NAMES[c])
@@ -318,7 +325,7 @@ def f08_convergence() -> None:
     fig, axes = plt.subplots(2, 5, figsize=(15, 6.4), sharex=True, gridspec_kw={"hspace": 0.35, "wspace": 0.3})
     for ax, inst in zip(axes.flat, INSTS):
         conv = pd.read_csv(RES / "final_g1000" / inst / "convergence.csv")
-        for c in ("baseline", "IDP"):
+        for c in ("baseline", "IDP", FINAL):
             ax.plot(conv.generation, conv[c], color=COLORS[c], lw=1.8, label=NAMES[c])
         ax.axvline(200, color=NEUTRAL, lw=0.8, ls="--")
         ax.set_title(label(inst), loc="left")
@@ -332,13 +339,13 @@ def f08_convergence() -> None:
     save(fig, "f08_convergence")
 
 def f09_hv_box() -> None:
-    configs = ["baseline", "IDP", "ILDP"]
+    configs = ["baseline", "IDP", FINAL, "ILDP"]
     fig, ax = plt.subplots(figsize=(14, 4.8))
-    w = 0.26
+    w = 0.2
     for j, inst in enumerate(INSTS):
         r = pd.read_csv(RES / "final_g200" / inst / "per_run.csv")
         for k, c in enumerate(configs):
-            x = j + (k - 1) * w
+            x = j + (k - 1.5) * w
             v = r.loc[r.config == c, "HV"].to_numpy()
             bp = ax.boxplot(v, positions=[x], widths=w * 0.8, patch_artist=True, showfliers=False,
                             medianprops=dict(color="white", lw=1.6), whiskerprops=dict(color=COLORS[c]),
@@ -351,7 +358,7 @@ def f09_hv_box() -> None:
     ax.grid(axis="x", visible=False)
     ax.set_ylabel("HV (lớn là tốt)")
     ax.legend(handles=[Patch(color=COLORS[c], label=NAMES[c]) for c in configs], loc="upper center",
-              bbox_to_anchor=(0.5, -0.07), ncol=3)
+              bbox_to_anchor=(0.5, -0.07), ncol=4)
     ax.set_title("Phân bố HV qua 20 seed, 200 thế hệ (mỗi chấm là một run; HV chuẩn hoá riêng từng instance)",
                  loc="left")
     save(fig, "f09_hv_box")
@@ -397,15 +404,15 @@ def f11_paper_vs_ours() -> None:
         return pm[(pm.instance == i) & (pm.algorithm == a) & (pm.metric == "HV")].value.iloc[0]
     def ours(exp, i):
         g = s[(s.exp == exp) & (s.instance == i)].set_index("config").HV_mean
-        return 100 * (g["IDP"] / g["baseline"] - 1)
+        return 100 * (g[FINAL] / g["baseline"] - 1)
     paper = [100 * (hv(i, "INSGA-III") / hv(i, "NSGA-II") - 1) for i in INSTS]
     o200, o1000 = [ours("final_g200", i) for i in INSTS], [ours("final_g1000", i) for i in INSTS]
     x, w = np.arange(len(INSTS)), 0.27
     fig, ax = plt.subplots(figsize=(13, 4.8))
     ax.bar(x - w, paper, w * 0.92, color=C_PAPER, label="Bài báo: INSGA-III so với NSGA-II (200 thế hệ)")
-    ax.bar(x, o200, w * 0.92, color=C_IDP, label="Nhóm: I+D+P so với NSGA-II gốc, 200 thế hệ")
-    ax.bar(x + w, o1000, w * 0.92, color="white", edgecolor=C_IDP, hatch="////", lw=1.2,
-           label="Nhóm: I+D+P so với NSGA-II gốc, 1000 thế hệ")
+    ax.bar(x, o200, w * 0.92, color=C_IDPB, label="Nhóm: I+D+P+B so với NSGA-II gốc, 200 thế hệ")
+    ax.bar(x + w, o1000, w * 0.92, color="white", edgecolor=C_IDPB, hatch="////", lw=1.2,
+           label="Nhóm: I+D+P+B so với NSGA-II gốc, 1000 thế hệ")
     ax.set_xticks(x)
     ax.set_xticklabels([label(i) for i in INSTS])
     ax.grid(axis="x", visible=False)

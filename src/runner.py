@@ -94,12 +94,19 @@ def load_runs(exp_dir: Path) -> dict[str, list[dict]]:
                     runs[config_dir.name].append(pickle.load(f))
     return runs
 
+def _model_view(used: dict) -> dict:
+    """Phần config định nghĩa bài toán. Config lưu trước khi có speed_model là vận tốc hằng."""
+    view = {k: used.get(k) for k in MODEL_KEYS}
+    sm = view["speed_model"] or {"type": "constant"}
+    # vận tốc hằng thì các tham số khác của speed_model không dùng tới, không tính là khác mô hình
+    view["speed_model"] = {"type": "constant"} if sm["type"] == "constant" else sm
+    return view
+
 def check_same_problem(exp_dir: Path, config_names: list[str]) -> None:
     models = {}
     for name in config_names:
         with open(exp_dir / name / "config_used.yaml", encoding="utf-8") as f:
-            used = yaml.safe_load(f)
-        models[name] = {k: used[k] for k in MODEL_KEYS}
+            models[name] = _model_view(yaml.safe_load(f))
     first = config_names[0]
     for name in config_names[1:]:
         diff = [k for k in MODEL_KEYS if models[name][k] != models[first][k]]
