@@ -1184,6 +1184,12 @@ cha mẹ, rồi chèn các khách còn lại.
   3"); sức chứa lớn hơn chưa được thử.
 - *Câu hỏi:* giữ thêm lời giải có làm front đầy đủ hơn không, nhất là trên case29.
 
+**Kết quả** (`docs/tv3_extra_results.md`):
+
+- BCRC (`route_crossover`, `p_route` = 0.5) hơn I+D+P trên 4/4 instance ở 200 thế hệ (ΔHV +0.09 đến +0.18,
+  p < 10⁻⁴) và 3/4 ở 1000 thế hệ, với cùng số lần đánh giá. Thời gian chạy tăng 1.2–1.6 lần.
+- Archive 160/240 không đổi gì. Trên case29, front 77.8/80 chỉ có 23.8 vector mục tiêu khác nhau.
+
 ### TV4: vận tốc thay đổi theo giờ trong ngày
 
 **Việc chính: cho vận tốc phụ thuộc giờ**, theo hàm θ(t) của bài Wang 2026 (trời nắng): v = (1 − θ(t)) × 40 km/h,
