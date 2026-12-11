@@ -1,0 +1,255 @@
+\chapter{Mô hình bài toán}
+\label{ch:mohinh}
+
+Chương này trình bày mô hình MOGVRPTW mà nhóm dùng cho mọi thí nghiệm ở Phần I. Mô hình lấy từ bài báo
+gốc~\cite{li2025}; nhóm sửa các công thức sai (mục~\ref{sec:loi-bai-bao}) và tự chốt những chỗ bài báo không nói
+rõ (mục~\ref{sec:gia-dinh}). Mọi tham số nằm trong file cấu hình \code{config.yaml}; mã nguồn không chứa hằng số
+nào của mô hình.
+
+\section{Phát biểu bài toán}
+
+Có một kho (đỉnh 0) và $n$ khách (đỉnh $1, \dots, n$). Đội xe gồm các xe giống nhau, tải trọng $R$. Mỗi khách
+$i$ có nhu cầu $d_i$, thời gian dỡ hàng $s_i$ và hai khung giờ lồng nhau:
+\begin{itemize}
+  \item \textbf{khung quy định} $[ET_i, LT_i]$: giới hạn chấp nhận được;
+  \item \textbf{khung kỳ vọng} $[ETa_i, LTb_i] \subseteq [ET_i, LT_i]$: khoảng thời gian khách muốn nhận hàng.
+\end{itemize}
+
+Mỗi xe xuất phát từ kho, ghé một dãy khách rồi quay về kho. Lời giải là một tập tuyến phủ mỗi khách đúng một
+lần. Ba mục tiêu được tối ưu đồng thời (Bảng~\ref{tab:muc-tieu}). Trong mã nguồn, $f_3$ được thay bằng $1 - f_3$
+để cả ba mục tiêu cùng chiều cực tiểu; giá trị $f_3$ chỉ được đổi lại khi xuất kết quả.
+
+\begin{table}[H]
+  \centering
+  \caption{Ba mục tiêu của bài toán}
+  \label{tab:muc-tieu}
+  \begin{tabular}{|c|l|c|}
+    \hline
+    \textbf{Mục tiêu} & \textbf{Nội dung} & \textbf{Chiều} \\ \hline
+    $f_1$ & chi phí giao hàng (CNY) & cực tiểu \\ \hline
+    $f_2$ & khí thải CO\textsubscript{2} (kg) & cực tiểu \\ \hline
+    $f_3$ & mức hài lòng trung bình của khách (0 đến 1) & cực đại \\ \hline
+  \end{tabular}
+\end{table}
+
+\textbf{Ký hiệu.} $c_{ij}$ là khoảng cách Euclid giữa $i$ và $j$ (km); $v$ là vận tốc xe (km/h); $t_i$ là giờ xe
+đến khách $i$; $x_{ijk} = 1$ nếu xe $k$ đi thẳng từ $i$ sang $j$; $d_{ijk}$ là lượng hàng còn trên xe $k$ khi đi
+chặng $(i, j)$.
+
+\section{Ba hàm mục tiêu}
+
+\subsection{Chi phí}
+
+Chi phí gồm bốn thành phần: nhiên liệu $F_1$, chi phí cố định mỗi xe $F_2$, chi phí theo quãng đường $F_3$ và
+tiền phạt lệch giờ $F_4$:
+\begin{align}
+  f_1 &= F_1 + F_2 + F_3 + F_4 \\
+  F_1 &= \sigma_1 \sum_{i,j,k} c_{ij}\, x_{ijk} \Big( \rho_0 + \frac{\rho^* - \rho_0}{R}\, d_{ijk} \Big) \\
+  F_2 &= \sigma_2 \sum_{j,k} x_{0jk}, \qquad F_3 = \sigma_3 \sum_{i,j,k} c_{ij}\, x_{ijk} \\
+  F_4 &= \alpha \sum_{i} \max(ETa_i - t_i,\ 0) + \beta \sum_{i} \max(t_i - LTb_i,\ 0)
+\end{align}
+
+$F_1$ là thành phần duy nhất làm thứ tự ghé ảnh hưởng tới chi phí ngoài quãng đường. Suất tiêu hao nhiên liệu
+tăng tuyến tính theo tải, từ $\rho_0$ khi xe rỗng đến $\rho^*$ khi xe đầy, nên giao cho khách nhận nhiều hàng
+trước thì rẻ hơn. Chặng cuối về kho có tải bằng 0 nên dùng $\rho_0$. Trong $F_4$, $\alpha$ và $\beta$ tính theo
+CNY/giờ còn thời gian trong mã nguồn tính bằng phút, nên số phút sớm hoặc muộn được chia cho 60.
+
+\subsection{Khí thải}
+
+Khí thải tính theo mô hình MEET~\cite{hickman1999}, với $\psi(v)$ đã sửa ở mục~\ref{sec:loi-bai-bao}:
+\begin{align}
+  \varphi(v) &= 110 + 0.000375\, v^3 + \frac{8702}{v} \\
+  \psi(v) &= 1.27 + 0.0614\, v - 0.0011\, v^2 - \frac{1.33235}{v} \\
+  f_2 &= \sum_{i,j,k} \varphi(v)\, \psi(v)\, \frac{c_{ij}}{1000}\, x_{ijk}
+\end{align}
+
+Tích $\varphi\psi$ có đơn vị g/km; hệ số $1/1000$ đổi gam sang kg. Hệ số hiệu chỉnh độ dốc $r(v)$ của MEET được
+bỏ qua, coi đường đô thị bằng phẳng. Với $v = 40$~km/h, $\varphi(40) = 351.55$ và $\psi(40) = 1.93269$, nên mỗi
+km xe thải 679.44~g CO\textsubscript{2}.
+
+\subsection{Mức hài lòng}
+
+Mức hài lòng của khách $i$ phụ thuộc giờ xe đến $t$ (Hình~\ref{fig:satisfaction}):
+\begin{equation}
+  W_i(t) =
+  \begin{cases}
+    100\, \dfrac{t - ET_i}{ETa_i - ET_i}, & ET_i \le t < ETa_i \\[6pt]
+    100, & ETa_i \le t \le LTb_i \\[2pt]
+    100\, \dfrac{LT_i - t}{LT_i - LTb_i}, & LTb_i < t \le LT_i \\[6pt]
+    0, & t < ET_i \ \text{hoặc}\ t > LT_i
+  \end{cases}
+  \qquad\quad
+  f_3 = \frac{1}{n} \sum_{i=1}^{n} \frac{W_i(t_i)}{100}
+\end{equation}
+Khi $ETa = ET$ hoặc $LTb = LT$ (case thực tế), đoạn dốc tương ứng rỗng; mã nguồn chặn trường hợp chia cho 0 ở đây.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\textwidth]{final_idpb/f02_satisfaction}
+  \caption{Mức hài lòng $W(t)$ (trên) và tiền phạt $F_4$ (dưới) theo giờ đến của một khách Solomon có khung
+           $[882, 912, 967, 997]$ phút}
+  \label{fig:satisfaction}
+\end{figure}
+
+Hình~\ref{fig:satisfaction} cho thấy $f_1$ (qua $F_4$) và $f_3$ cùng phạt việc lệch giờ nhưng theo hai cách khác
+nhau: $W$ về 0 sau $LT$, còn $F_4$ tăng mãi theo số phút muộn.
+
+\section{Ràng buộc và tham số}
+
+Bảng~\ref{tab:rang-buoc} liệt kê các ràng buộc và cách mã nguồn xử lý từng ràng buộc. Khung giờ là ràng buộc
+mềm: giao ngoài giờ không làm lời giải bất khả thi, chỉ bị phạt qua $F_4$ và bị trừ điểm qua $f_3$. Vì vậy thuật
+toán không cần cơ chế sửa lời giải.
+
+\begin{table}[H]
+  \centering
+  \caption{Ràng buộc của mô hình và cách xử lý}
+  \label{tab:rang-buoc}
+  \begin{tabularx}{\textwidth}{|l|Y|Y|}
+    \hline
+    \textbf{Mã} & \textbf{Nội dung} & \textbf{Cách xử lý} \\ \hline
+    C1, C2 & mỗi khách được ghé đúng một lần, bởi đúng một xe & tự thoả nhờ mã hoá hoán vị \\ \hline
+    C3 & tổng hàng trên một tuyến không vượt $R$ & tự thoả nhờ bước cắt tuyến \\ \hline
+    C4 & bảo toàn hàng hoá & tự thoả \\ \hline
+    C5 & số xe không vượt đội xe $m$ & kiểm tra sau khi cắt tuyến; vi phạm xử lý bằng quan hệ trội có ràng buộc \\ \hline
+    C6 & $t_j = t_i + s_i + c_{ij}/v$ (cộng thời gian chờ nếu đến sớm) & bộ giải mã tính tuần tự dọc tuyến \\ \hline
+    C7 & $x$, $y$ nhị phân & tự nhiên từ cách biểu diễn \\ \hline
+  \end{tabularx}
+\end{table}
+
+\begin{table}[H]
+  \centering
+  \caption{Tham số mô hình (theo Table 2 của bài báo)}
+  \label{tab:tham-so-mo-hinh}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{|l|l|l|}
+    \hline
+    \textbf{Tham số} & \textbf{Giá trị} & \textbf{Ý nghĩa} \\ \hline
+    $\sigma_1$ & 10 CNY/L & giá nhiên liệu \\ \hline
+    $\sigma_2$ & 100 CNY/xe & chi phí cố định mỗi xe \\ \hline
+    $\sigma_3$ & 2 CNY/km & chi phí theo quãng đường \\ \hline
+    $\rho_0$, $\rho^*$ & 0.122 và 0.388 L/km & suất tiêu hao khi xe rỗng và khi xe đầy \\ \hline
+    $\alpha$, $\beta$ & 20 và 60 CNY/giờ & phạt đến sớm và đến muộn \\ \hline
+    $v$ & 40 km/h & vận tốc \\ \hline
+    $R$ & 400 kg (Solomon), 4000 kg (case29) & tải trọng xe \\ \hline
+    $m$ & 25 (Solomon), không giới hạn (case29) & đội xe \\ \hline
+  \end{tabular}}
+\end{table}
+
+\section{Các lỗi của bài báo và cách nhóm sửa}
+\label{sec:loi-bai-bao}
+
+\textbf{(1) Công thức (12) sai bậc làm khí thải âm.} Bài báo in
+$\psi(v) = 1.27 + 0.0614v - 0.0011v^3 - 1.33235/v$. Với $v = 40$, số hạng $0.0011 \times 40^3 = 70.4$ làm
+$\psi(40) = -66.7$, tức xe càng chạy thì khí thải càng giảm. Nhóm đổi $v^3$ thành $v^2$, khi đó
+$\psi(40) = 1.933$. Kiểm chứng ngược: bài báo báo $\min f_2 = 257$~kg trên C102 25 khách, ứng với khoảng 380~km
+theo hệ số 679~g/km, một quãng đường hợp lý cho 25 khách.
+
+\textbf{(2) Khí thải tỉ lệ với quãng đường.} Bài báo gọi $\psi(v)$ là hàm hiệu chỉnh theo tải, nhưng công thức chỉ
+chứa $v$. Cộng thêm giả định vận tốc không đổi, $f_2 = 0.679 \times$ tổng km, tỉ lệ tuyệt đối với
+$F_3 = \sigma_3 \times$ tổng km. Bài toán mang tiếng ba mục tiêu nhưng $f_2$ không độc lập với $f_1$. Nhóm giữ
+nguyên mô hình để còn so sánh được với bài báo, nhưng đo hệ số tương quan giữa các mục tiêu trên front
+(Chương~\ref{ch:ketqua} và~\ref{ch:thaoluan}). Phần II thử tách $f_2$ khỏi quãng đường bằng vận tốc phụ thuộc giờ
+(Chương~\ref{ch:vantoc}).
+
+\textbf{(3) Công thức (15) thừa một dấu tổng và sai thang đo.} Bài báo viết
+$f_3 = \frac{1}{n} \sum_i \sum_k W(t_{ik})$. Mỗi khách chỉ do một xe phục vụ (ràng buộc C2) nên tổng theo $k$ là
+thừa. Ngoài ra $W$ có thang 0 đến 100, trong khi bảng kết quả báo $f_3 = 0.9152$. Nhóm bỏ tổng theo $k$ và chia
+$W$ cho 100.
+
+\textbf{(4) Tải trọng không nhất quán.} Bài báo ghi $R = 400$~kg cho benchmark, 4000~kg cho case thực tế, mô tả
+xe là ``tải trọng 3.5 tấn'', còn tải trọng gốc của Solomon là 200 (C1) và 1000 (R2, RC2). Nhóm dùng đúng hai giá
+trị bài báo ghi. Với case29, $R = 4000$~kg là hợp lý: tổng nhu cầu 31.32 tấn cần tối thiểu 8 xe, bài báo dùng 9
+đến 10 xe. Với Solomon, $R = 400$~kg chỉ cần 1 đến 5 xe theo tải (Bảng~\ref{tab:solomon}), nên số xe chủ yếu do
+khung giờ quyết định.
+
+\textbf{(5) Lỗi gõ ở Table~11.} Tuyến 7 được in là 0-13-9-27-0, dài 46.09~km theo toạ độ, lệch 9.4\% so với
+50.8931~km bài báo ghi. Khách 27 xuất hiện hai lần trong bảng, còn khách 29 không xuất hiện lần nào. Thay 27 bằng
+29 thì được đúng 50.8931~km, và cả ba bảng phủ đủ 29 khách, mỗi khách một lần.
+
+Ngoài năm lỗi trên, nhóm ghi nhận hai chỗ số liệu của bài báo không nhất quán với nhau. Nhóm không sửa mô hình
+theo hai chỗ này:
+\begin{itemize}
+  \item \textbf{Hệ số phát thải ngầm định khác nhau.} Theo công thức đã sửa, bộ tuyến Table~12 (337.09~km) thải
+        229.03~kg CO\textsubscript{2}, và bộ giải mã của nhóm cho đúng số này. Bài báo lại báo
+        $\min f_2 = 140.65$~kg (Table~10), ứng với 417~g/km, chỉ bằng 0.614 lần hệ số theo công thức. Trong khi đó
+        phép kiểm chứng ở (1) ngầm định khoảng 680~g/km. Nhóm giữ công thức, không chỉnh hệ số cho khớp.
+  \item \textbf{$\min f_2$ giảm khi thêm khách.} Bản 50 khách chứa đúng 25 khách đầu. Bỏ 25 khách cuối khỏi một
+        lời giải 50 khách rồi nối tắt thì được một lời giải hợp lệ cho 25 khách với quãng đường không tăng (bất
+        đẳng thức tam giác). Vì $f_2$ tỉ lệ với quãng đường nên phải có $\min f_2(25) \le \min f_2(50)$. Table~6
+        của bài báo báo ngược lại: C102 (INSGA-III 257.46 so với 175.81; NSGA-II 280.53 so với 212.82) và R201
+        (660.59 so với 486.88; 738.42 so với 532.56). Số của nhóm thoả bất đẳng thức này.
+\end{itemize}
+
+\section{Các giả định nhóm tự chốt}
+\label{sec:gia-dinh}
+
+Bảng~\ref{tab:gia-dinh} liệt kê các chỗ bài báo không nói rõ và lựa chọn của nhóm. Hai lựa chọn ảnh hưởng mạnh
+nhất đến kết quả được trình bày riêng ở hai tiểu mục sau.
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{Các giả định nhóm tự chốt}
+  \label{tab:gia-dinh}
+  \begin{tabularx}{\textwidth}{|p{3.1cm}|Y|Y|}
+    \hline
+    \textbf{Vấn đề} & \textbf{Nhóm chọn} & \textbf{Căn cứ} \\ \hline
+    Đơn vị nội bộ & phút, kg, km; mọi phép đổi đơn vị làm một lần khi đọc dữ liệu & tránh lỗi đơn vị rải rác trong mã nguồn \\ \hline
+    Khoảng cách & Euclid trên toạ độ gốc, không làm tròn & khớp độ dài 28 tuyến mẫu của bài báo, sai số tối đa 0.024\% \\ \hline
+    Thời gian chạy & $c_{ij}/v \times 60$ phút & $v$ tính bằng km/h \\ \hline
+    Xe đến sớm & chờ đến $ETa$ rồi mới dỡ hàng; thời gian chờ bị phạt ở $F_4$ & bài báo gọi phạt đến sớm là ``chi phí chờ'' \\ \hline
+    Giờ rời kho & giờ kho mở cửa: phút 0 với Solomon, 6:00 với case29 & nếu rời kho lúc 0:00 thì mọi khách case29 nhận hàng trước khung, $f_3 \approx 0$, trái với $\max f_3 = 1.000$ bài báo báo \\ \hline
+    Hai khung giờ Solomon & khung trong file là $[ETa, LTb]$; $[ET, LT] = [\max(0, ETa - 30), LTb + 30]$ & quy tắc nới 30 phút của bài báo \\ \hline
+    Hai khung giờ case29 & khung kỳ vọng bằng khung quy định & Table~8 chỉ cho một khung; $\max f_3 = 1.000$ khó đạt nếu khung kỳ vọng hẹp hơn \\ \hline
+    Xác suất đột biến & 0.1 (Solomon), 0.2 (case29) & theo bài báo \\ \hline
+    Thời điểm tính hài lòng & tại giờ xe đến (\code{arrival}) & mục~\ref{subsec:thoi-diem-hai-long} \\ \hline
+    Cắt hoán vị thành tuyến & \code{capacity\_time} & mục~\ref{subsec:cat-tuyen} \\ \hline
+  \end{tabularx}
+\end{table}
+
+\subsection{Thời điểm tính mức hài lòng}
+\label{subsec:thoi-diem-hai-long}
+
+Xe đến sớm thì chờ. Câu hỏi là $W$ tính tại giờ xe đến (\code{arrival}) hay tại giờ bắt đầu dỡ hàng
+$\max(t, ETa)$ (\code{service\_start}); bài báo không nói rõ. Hai cách cho cùng tuyến, cùng giờ đến, cùng $f_1$
+và $f_2$; chỉ $f_3$ khác. Ví dụ khách 17 trong Table~11: xe đến lúc 6:13, khung 8:00 đến 12:00, chờ 107 phút.
+Theo \code{arrival} thì $W = 0$, theo \code{service\_start} thì $W = 100$. Trên ba bộ tuyến mẫu, \code{arrival}
+cho $f_3$ lần lượt 0.8276, 0.7586 và 0.7931, còn \code{service\_start} cho 1.0000 cả ba.
+
+Mỗi cách có một rủi ro. \code{arrival} tính việc đến sớm hai lần, một lần ở $F_4$ và một lần ở $f_3$.
+\code{service\_start} làm $f_3$ chỉ còn đo việc đến muộn. Nhóm chạy NSGA-II gốc với cả hai cách
+(mục~\ref{sec:kq-baseline}): với \code{service\_start}, ngay cả hoán vị ngẫu nhiên cũng đạt $f_3 = 1.000$ trên
+7/10 instance, tức mục tiêu thứ ba gần như mất tác dụng. Vì vậy \textbf{nhóm chốt \code{arrival} cho mọi thí
+nghiệm chính}; \code{service\_start} chỉ còn xuất hiện như một phân tích độ nhạy.
+
+\subsection{Cắt hoán vị thành tuyến}
+\label{subsec:cat-tuyen}
+
+Bài báo không nói cách chia hoán vị thành tuyến. Cách đơn giản nhất (\code{capacity}) là đi dọc hoán vị và mở xe
+mới khi xe đầy. Với Solomon, mỗi khách chỉ cần 10 đến 40~kg trong khi $R = 400$~kg, nên \textbf{hoán vị nào cũng
+cho cùng một số xe}. Thử 200 hoán vị ngẫu nhiên: C102-25 luôn 2 xe, R201-25 luôn 1 xe, C102-100 luôn 5 xe. Thuật
+toán khi đó chỉ đổi được thứ tự ghé, không bao giờ thử được phương án thêm xe để kịp giờ.
+
+Nhóm dùng \code{capacity\_time}: mở xe mới khi thêm khách tiếp theo sẽ vượt tải (luôn bắt buộc), \textbf{hoặc}
+khi xe sẽ đến khách tiếp theo sau $LT$ mà đội xe còn xe trống. Mốc là $LT$ chứ không phải $LTb$, vì $[ET, LT]$
+theo định nghĩa là giới hạn chấp nhận được; cắt theo $LTb$ thì xe không bao giờ đến muộn, nên mất đánh đổi
+``muộn một chút để đỡ một xe''. Thử nghiệm cho thấy cắt theo $LT$ dùng ít xe hơn, chi phí thấp hơn, mức hài lòng
+tương đương. Bảng~\ref{tab:cat-tuyen} so hai cách cắt trên cùng một hoán vị.
+
+\begin{table}[H]
+  \centering
+  \caption{Hai cách cắt tuyến trên cùng một hoán vị ngẫu nhiên (C102-25, seed 0)}
+  \label{tab:cat-tuyen}
+  \begin{tabular}{|l|c|c|c|c|c|}
+    \hline
+    \textbf{Cách cắt} & \textbf{Số xe} & $\boldsymbol{f_1}$ & $\boldsymbol{f_2}$ \textbf{(kg)} & $\boldsymbol{f_3}$ & \textbf{Số phút đến muộn} \\ \hline
+    \code{capacity}      & 2  & 25\,658 & 355 & 0.12 & 22\,914 \\ \hline
+    \code{capacity\_time} & 11 & 5\,022  & 515 & 0.36 & 0 \\ \hline
+  \end{tabular}
+\end{table}
+
+Thêm xe làm chi phí giảm 5 lần và mức hài lòng tăng 3 lần, vì mỗi xe chỉ tốn 100~CNY trong khi phạt muộn là
+60~CNY mỗi giờ. Đổi lại, khí thải tăng vì nhiều xe đi nhiều km hơn. Đây đúng là loại đánh đổi giữa các mục tiêu
+mà cách cắt \code{capacity} không bao giờ thấy được. Cách cắt thuộc về thuật toán chứ không thuộc về bài toán, vì
+$f_1$, $f_2$, $f_3$ được tính trên bộ tuyến. Do đó so sánh các cách cắt khác nhau, kể cả cách cắt tối ưu bằng quy
+hoạch động ở mục~\ref{sec:cai-tien-P}, là hợp lệ.

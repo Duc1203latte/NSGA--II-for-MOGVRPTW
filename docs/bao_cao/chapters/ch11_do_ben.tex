@@ -1,0 +1,124 @@
+\chapter{Độ bền của lời giải khi thời gian bị nhiễu}
+\label{ch:doben}
+
+Mọi kết quả ở các chương trước giả định thời gian chạy và thời gian dỡ hàng biết chính xác. Thực tế không như vậy:
+kẹt xe, khách chậm nhận hàng đều làm lệch giờ đến. Chương này hỏi: lời giải tốt trên giấy còn tốt bao nhiêu khi thời
+gian bị nhiễu, và các cải tiến có làm lời giải dễ vỡ hơn không. Thí nghiệm chỉ \textbf{đánh giá lại} các front đã có,
+không tối ưu lại.
+
+\section{Thiết kế thí nghiệm}
+
+\begin{itemize}
+  \item \textbf{Lời giải đem thử:} front cuối của NSGA-II gốc, \IDP{} và \IDPB{} trong thí nghiệm 1000 thế hệ, trên
+        cả 10 instance, mọi seed. Tổng cộng khoảng 17\,000 bộ tuyến khác nhau.
+  \item \textbf{Nhiễu:} với mỗi khách $c$, thời gian chạy tới $c$ và thời gian dỡ hàng tại $c$ được nhân với một hệ số
+        ngẫu nhiên độc lập, phân phối đều trên $[1-\sigma, 1+\sigma]$, với $\sigma \in \{0.1, 0.2, 0.3\}$. Tuyến
+        giữ nguyên; giờ đến được tính lại tuần tự dọc tuyến, xe vẫn chờ tới $ETa$ nếu đến sớm.
+  \item \textbf{Mô phỏng:} 200 lần cho mỗi bộ tuyến và mỗi $\sigma$. Mọi lời giải dùng chung một dãy số ngẫu nhiên
+        (common random numbers), nên chênh lệch giữa các cấu hình không lẫn nhiễu mô phỏng.
+  \item \textbf{Chỉ số:} vì tuyến không đổi nên quãng đường, số xe, $F_1$, $F_2$, $F_3$ và $f_2$ không đổi; chỉ $F_4$
+        (nên $f_1$) và $f_3$ thay đổi. Gọi $\Delta f_1$ là $f_1$ kỳ vọng dưới nhiễu trừ $f_1$ danh định, và
+        $\Delta f_3$ là $f_3$ danh định trừ $f_3$ kỳ vọng dưới nhiễu. Cả hai càng nhỏ thì lời giải càng bền.
+        Mỗi lần chạy được tóm bằng trung bình $\Delta$ trên các điểm của front; so cấu hình bằng rank-sum trên các
+        seed.
+  \item \textbf{Kiểm tra:} với hệ số nhiễu bằng 1, bộ mô phỏng cho lại đúng $f_1$, $f_3$ của bộ chấm điểm trên mọi
+        lời giải.
+\end{itemize}
+
+\section{Kết quả theo instance}
+
+\begin{table}[H]
+  \centering
+  \caption{$\Delta f_1$ / $\Delta f_3$ trung bình trên front, $\sigma = 0.2$ (p rank-sum so với NSGA-II gốc, theo thứ tự $\Delta f_1$ / $\Delta f_3$)}
+  \label{tab:robust-front}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{|l|c|c|c|c|c|}
+    \hline
+    \textbf{Instance} & \textbf{NSGA-II gốc} & \textbf{\IDP{}} & \textbf{p (\IDP{})} & \textbf{\IDPB{}} & \textbf{p (\IDPB{})} \\ \hline
+    C102-25   & 41.8 / 0.057  & 42.5 / 0.050  & 0.23 / 0.028     & 36.1 / 0.053  & 0.028 / 0.33 \\ \hline
+    C102-50   & 65.9 / 0.050  & 122.3 / 0.063 & 0.0015 / 0.013   & 126.8 / 0.068 & 0.0002 / 0.0025 \\ \hline
+    C102-100  & 116.5 / 0.043 & 237.1 / 0.068 & 0.0002 / 0.0002  & 292.3 / 0.075 & 0.0002 / 0.0003 \\ \hline
+    R201-25   & 6.5 / 0.012   & 6.2 / 0.012   & 0.55 / 0.65      & 6.2 / 0.011   & 0.36 / 0.20 \\ \hline
+    R201-50   & 9.9 / 0.0090  & 11.6 / 0.0109 & 0.33 / 0.11      & 6.7 / 0.0061  & 0.023 / 0.019 \\ \hline
+    R201-100  & 16.9 / 0.0072 & 16.4 / 0.0059 & 0.55 / 0.096     & 9.0 / 0.0025  & 0.0004 / 0.0002 \\ \hline
+    RC202-25  & 6.8 / 0.012   & 7.3 / 0.012   & 0.76 / 0.55      & 5.8 / 0.0092  & 0.36 / 0.096 \\ \hline
+    RC202-50  & 14.6 / 0.0143 & 11.9 / 0.0105 & 0.36 / 0.049     & 8.0 / 0.0080  & 0.013 / 0.0019 \\ \hline
+    RC201-100 & 22.3 / 0.0098 & 17.1 / 0.0075 & 0.049 / 0.059    & 9.0 / 0.0041  & 0.0025 / 0.0012 \\ \hline
+    case29    & 0.35 / 0.011  & 0.63 / 0.016  & 0.0052 / 0.059   & 0.47 / 0.013  & 0.20 / 0.29 \\ \hline
+  \end{tabular}}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{robust_df3}
+  \caption{$\Delta f_3$ trung bình trên front theo mức nhiễu, ba instance 100 khách}
+  \label{fig:robust-df3}
+\end{figure}
+
+Bảng~\ref{tab:robust-front} và Hình~\ref{fig:robust-df3} cho thấy hai nhóm instance đi ngược nhau:
+\begin{itemize}
+  \item \textbf{C102-50 và C102-100:} front của \IDP{} và \IDPB{} mất nhiều hơn NSGA-II gốc ở mọi $\sigma$
+        ($p \le 0.02$). Trên C102-100 ở $\sigma = 0.2$, $\Delta f_1$ của \IDPB{} gấp khoảng 2.5 lần NSGA-II gốc.
+  \item \textbf{R201-50, R201-100, RC202-50, RC201-100:} \IDPB{} bền hơn NSGA-II gốc (ở $\sigma = 0.2$, $p \le 0.023$), và trên
+        R201-100, RC201-100 mất chỉ khoảng một nửa đến một phần ba.
+  \item \textbf{25 khách và case29:} phần lớn khác biệt không có ý nghĩa.
+\end{itemize}
+Xu hướng giữ nguyên khi tăng hay giảm $\sigma$; độ lớn $\Delta$ tăng nhanh hơn tuyến tính theo $\sigma$.
+
+\section{Vì sao hai nhóm instance đi ngược nhau}
+
+\textbf{Lời giải càng sát khung giờ thì càng dễ vỡ.} Trên mọi cấu hình và mọi $\sigma$, $\Delta f_3$ của một lời giải
+tương quan mạnh với $f_3$ danh định của nó (Spearman trung vị khoảng 0.84, từ 0.8 đến 0.9): lời giải có nhiều khách
+được giao đúng giờ thì có nhiều thứ để mất hơn. Ba dữ kiện sau cùng chỉ về hướng đó.
+
+\begin{itemize}
+  \item \textbf{C102:} các cải tiến tìm được lời giải đắt ít hơn hẳn NSGA-II gốc bằng cách xếp lịch sát khung giờ.
+        Lời giải min $f_1$ của \IDPB{} trên C102-100 có $f_1$ danh định 4315 và $f_3$ 0.967; dưới nhiễu $\sigma = 0.2$
+        thành 4669 và 0.869. Lời giải tương ứng của NSGA-II gốc chỉ đi từ 10\,396 lên 10\,497 và từ 0.772 xuống 0.738,
+        vì nó vốn đã muộn nhiều nên nhiễu không làm tệ thêm bao nhiêu. Dù vậy lời giải của \IDPB{} sau khi nhiễu vẫn rẻ
+        hơn khoảng 2.2 lần. Trên C102-25 và C102-50 cũng vậy: 1152 → 1206 và 1941 → 2072, so với 3018 → 3073 của
+        NSGA-II gốc trên C102-50.
+  \item \textbf{R và RC:} khung giờ rộng, và $f_3$ của \IDPB{} trên các instance này thường thấp hơn (ví dụ lời giải
+        max $f_3$ trên R201-100: NSGA-II gốc 0.814, \IDP{} 0.851, \IDPB{} 0.764), nên ít khách nằm sát mép khung hơn.
+        Lời giải min $f_1$ của \IDPB{} chỉ tăng $f_1$ thêm 0.05 đến 0.3\% và mất tối đa 0.01 $f_3$.
+  \item \textbf{Ba đầu mút của front} (\IDPB{}, $\sigma = 0.2$, trung bình mọi instance): lời giải max $f_3$ mất
+        $\Delta f_3 = 0.039$, min $f_1$ mất 0.0275, min $f_2$ mất 0.0145. Thứ tự max $f_3$ > min $f_1$ > min $f_2$ giống
+        nhau ở cả ba cấu hình. Với \IDP{} và \IDPB{}, lời giải min $f_2$ mất ít nhất vì trung bình 40 đến 45\% số khách
+        của nó đến sau $LT$ (nhiều nhất 80\%), nên còn ít thứ để mất.
+\end{itemize}
+
+Với NSGA-II gốc, $\Delta f_3$ còn tương quan với $f_1$ (Spearman trung vị khoảng 0.71): front của nó có những lời giải
+vừa đắt vừa muộn, và chúng mất nhiều. Với \IDP{} và \IDPB{} tương quan này gần như mất (0.13 và $-0.06$).
+
+\section{Thứ hạng có đổi không}
+
+Câu hỏi thực tế hơn là: chọn lời giải theo giá trị danh định có còn đúng khi có nhiễu không. Nhóm so ba đầu mút (min
+$f_1$, min $f_2$, max $f_3$) của ba cấu hình, trung bình theo seed, ở $\sigma = 0.2$:
+\begin{itemize}
+  \item \textbf{Theo $f_1$:} thứ hạng giữa ba cấu hình giữ nguyên ở mọi instance và mọi đầu mút. Mức tăng $f_1$ do
+        nhiễu nhỏ hơn nhiều so với khoảng cách giữa các cấu hình, kể cả trên C102.
+  \item \textbf{Theo $f_3$:} thứ hạng giữ nguyên trừ hai chỗ trên C102, nơi $f_3$ danh định của các cấu hình chỉ chênh
+        dưới 0.01. Trên C102-25, lời giải max $f_3$ của \IDPB{} hơn NSGA-II gốc theo danh định (0.992 so với 0.985)
+        nhưng thua dưới nhiễu (0.915 so với 0.919). Trên C102-50, \IDPB{} hơn \IDP{} theo danh định (0.989 so với 0.987)
+        nhưng thua dưới nhiễu (0.904 so với 0.909).
+\end{itemize}
+Khi chênh lệch danh định đủ lớn thì thứ hạng không đổi. Ví dụ lời giải max $f_3$ trên C102-100:
+\begin{itemize}
+  \item NSGA-II gốc: $f_3$ 0.845 → 0.792;
+  \item \IDP{}: 0.949 → 0.870;
+  \item \IDPB{}: 0.984 → 0.884 ($f_1$ 4644 → 4989).
+\end{itemize}
+\IDPB{} mất nhiều nhất nhưng vẫn đứng đầu. Trên case29, lời giải min $f_1$ của \IDPB{} gần như không đổi
+($f_1$ 2199 → 2199, $f_3$ 0.762 → 0.749), và không khách nào bị đẩy quá $LT$.
+
+\section{Hạn chế}
+
+\begin{itemize}
+  \item Nhiễu đều, đối xứng và độc lập giữa các chặng. Trong thực tế trễ thường lệch về phía muộn và tương quan theo
+        giờ hay theo khu vực, nên số ở đây có thể đánh giá thấp mức mất.
+  \item Tuyến cố định: không mô hình hoá việc điều phối lại khi xe bị trễ.
+  \item Không có giờ đóng cửa kho nên xe về muộn không bị phạt.
+  \item 200 lần mô phỏng mỗi bộ tuyến; đủ cho trung bình, chưa đủ để ước lượng đuôi phân phối.
+  \item Đây là đánh giá sau tối ưu. Muốn lời giải bền hơn thì phải đưa nhiễu vào lúc tối ưu (tối ưu bền vững), việc
+        nhóm chưa làm.
+\end{itemize}

@@ -1,0 +1,226 @@
+\chapter{Mở rộng mô hình: vận tốc phụ thuộc giờ}
+\label{ch:vantoc}
+
+Chương~\ref{ch:caitienthem} đổi thuật toán và giữ nguyên bài toán. Chương này làm ngược lại: giữ nguyên thuật toán và
+đổi mô hình, cụ thể là cho vận tốc phụ thuộc giờ trong ngày. Mọi thí nghiệm ở đây chạy riêng, không thay thế kết quả
+chính, và chỉ làm trên case29.
+
+\section{Động lực}
+
+Với vận tốc hằng 40~km/h, $f_2 = 0.679$~kg/km $\times$ tổng km, trong khi $F_1$ và $F_3$ trong $f_1$ cũng tỉ lệ với
+số km, nên $f_2$ gần như là một phần của $f_1$ (mục~\ref{sec:cau-truc-muc-tieu}). Theo công thức MEET đã sửa, hệ số
+phát thải là 679~g/km ở 40~km/h nhưng 1033~g/km ở 22~km/h. Nếu vận tốc thay đổi theo giờ thì cùng một quãng đường chạy
+vào giờ cao điểm sẽ thải nhiều hơn, trong khi $f_1$ không đổi vì $F_1$ của bài gốc không phụ thuộc vận tốc. Giả thuyết
+ban đầu là khi đó $f_2$ sẽ thành một mục tiêu riêng, và bài toán trở lại đúng ba mục tiêu.
+
+Nguồn hàm vận tốc là bài của Wang và cộng sự~\cite{wang2026}, bài mở rộng của cùng nhóm tác giả với bài gốc. Bài này
+thêm vận tốc phụ thuộc giờ và thời tiết, và dùng lại đúng dữ liệu case29.
+
+\section{Mô hình}
+
+\begin{itemize}
+  \item \textbf{Vận tốc:} $v(t) = (1 - \theta(t)) \times 40$~km/h, với $\theta(t)$ là hàm từng khúc của Wang và cộng
+        sự cho trời nắng. Vận tốc khoảng 40~km/h lúc 6:00, 22~km/h lúc 8:00 và 30~km/h lúc 12:00
+        (Hình~\ref{fig:time-speed}).
+  \item \textbf{Chặng đi qua nhiều khung giờ.} Bài của Wang và cộng sự không nói cách tính trường hợp này, nên nhóm tự
+        quy ước theo cách của Ichoua và cộng sự~\cite{ichoua2003}: ngày được chia thành các ô 15 phút; trong mỗi ô vận
+        tốc không đổi và bằng $v$ tại giữa ô; chặng nào đi qua nhiều ô thì tính từng đoạn. Cách này đảm bảo tính chất
+        FIFO và kiểm được bằng tính tay.
+  \item \textbf{Khí thải} của mỗi đoạn là $\varphi(v)\psi(v) \times \text{km} / 1000$, với $\psi$ đã sửa.
+        $F_1$, $F_3$, $F_4$, $f_3$ và mọi chỉnh sửa khác giữ nguyên; chỉ vận tốc thay đổi.
+  \item \textbf{Cài đặt:} một hàm duy nhất tính giờ đến và khí thải của một chặng, dùng chung cho cả ba chỗ cần mô
+        phỏng thời gian: bộ chấm điểm, bộ cắt \code{capacity\_time} và quy hoạch động. Mặc định là vận tốc hằng, và với
+        mặc định này kết quả trùng từng bit với mô hình gốc.
+  \item \textbf{Phạm vi:} chỉ chạy case29, vì ở đó giờ là giờ thật (xe rời kho 6:00). Với Solomon, nhóm phải tự quy
+        ước phút 0 ứng với mấy giờ, nên chưa làm.
+\end{itemize}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.9\textwidth]{tv4/time_speed}
+  \caption{Vận tốc và hệ số phát thải theo giờ trong ngày (trời nắng)}
+  \label{fig:time-speed}
+\end{figure}
+
+Thí nghiệm so NSGA-II gốc, \IDP{} và \IDPB{} với 20 seed ở 200 thế hệ và 10 seed ở 1000 thế hệ. Bản vận tốc hằng được
+chạy lại với cùng seed trong cùng thí nghiệm để làm đối chứng; tương quan $f_1$--$f_2$ gộp của bản chạy lại (0.944 với
+NSGA-II gốc, 0.957 với \IDP{}) trùng với \code{final\_g200}. HV và IGD được chuẩn hoá trong riêng từng thí nghiệm,
+nên không so giữa vận tốc hằng và vận tốc theo giờ.
+
+\section{Các cải tiến vẫn có tác dụng}
+
+\begin{table}[H]
+  \centering
+  \caption{HV trên case29 theo mô hình vận tốc (trung bình ± độ lệch chuẩn)}
+  \label{tab:tdsp-hv}
+  \begin{tabular}{|l|c|c|c|}
+    \hline
+    \textbf{Mô hình, số thế hệ} & \textbf{NSGA-II gốc} & \textbf{\IDP{}} & \textbf{\IDPB{}} \\ \hline
+    Vận tốc hằng, 200           & 0.612 ± 0.095 & 0.765 ± 0.066 & 0.939 ± 0.090 \\ \hline
+    Theo giờ, 200               & 0.557 ± 0.078 & 0.754 ± 0.069 & 0.893 ± 0.093 \\ \hline
+    Theo giờ, rời muộn nhất, 200 & 0.366 ± 0.112 & 0.705 ± 0.125 & 0.912 ± 0.140 \\ \hline
+    Vận tốc hằng, 1000          & 0.683 ± 0.117 & 0.724 ± 0.080 & 0.916 ± 0.108 \\ \hline
+    Theo giờ, 1000              & 0.629 ± 0.076 & 0.720 ± 0.101 & 0.885 ± 0.114 \\ \hline
+  \end{tabular}
+
+  \vspace{4pt}
+  \footnotesize ``Theo giờ'': mọi xe rời kho 6:00. ``Rời muộn nhất'': luật rời kho ở mục~\ref{sec:roi-muon}.
+\end{table}
+
+\begin{table}[H]
+  \centering
+  \caption{p rank-sum giữa từng cặp cấu hình trong Bảng~\ref{tab:tdsp-hv}}
+  \label{tab:tdsp-p}
+  \begin{tabular}{|l|c|c|c|}
+    \hline
+    \textbf{Mô hình, số thế hệ} & \textbf{\IDP{} / gốc} & \textbf{\IDPB{} / gốc} & \textbf{\IDPB{} / \IDP{}} \\ \hline
+    Vận tốc hằng, 200            & $< 0.001$ & $< 0.001$ & $< 0.001$ \\ \hline
+    Theo giờ, 200                & $< 0.001$ & $< 0.001$ & $< 0.001$ \\ \hline
+    Theo giờ, rời muộn nhất, 200 & $< 0.001$ & $< 0.001$ & $< 0.001$ \\ \hline
+    Vận tốc hằng, 1000           & 0.33      & 0.0015    & 0.0009 \\ \hline
+    Theo giờ, 1000               & 0.049     & $< 0.001$ & 0.008 \\ \hline
+  \end{tabular}
+\end{table}
+
+\IDPB{} hơn NSGA-II gốc ($p \le 0.0015$) và hơn \IDP{} ($\Delta HV$ từ $+0.139$ đến $+0.207$, $p \le 0.008$) ở cả năm
+thí nghiệm, tức các cải tiến vẫn có tác dụng khi mô hình thay đổi. \IDP{} hơn NSGA-II gốc ở 200 thế hệ; ở 1000 thế hệ
+khoảng cách nhỏ hơn và chỉ có 10 seed, nên bằng chứng yếu hơn ($p = 0.049$ với vận tốc theo giờ, và không có ý nghĩa
+với vận tốc hằng).
+
+\section{Khí thải có tách khỏi chi phí không}
+
+Bảng~\ref{tab:tdsp-corr} cho tương quan Pearson $f_1$--$f_2$ trên front cuối, 200 thế hệ. ``Gộp'' là tính trên điểm
+front của mọi seed gộp lại; ``theo lần chạy'' là tính trong từng lần chạy rồi lấy trung bình, phản ánh đánh đổi bên
+trong một front.
+
+\begin{table}[H]
+  \centering
+  \caption{Tương quan $f_1$--$f_2$ trên front (200 thế hệ, 20 seed): gộp / theo lần chạy}
+  \label{tab:tdsp-corr}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{|l|c|c|c|}
+    \hline
+    \textbf{Cấu hình} & \textbf{Vận tốc hằng} & \textbf{Theo giờ, rời kho 6:00} & \textbf{Theo giờ, rời kho muộn nhất} \\ \hline
+    NSGA-II gốc & 0.944 / 0.917 ± 0.099 & 0.919 / 0.739 ± 0.428 & 0.176 / $-0.580$ ± 0.368 \\ \hline
+    \IDP{}      & 0.957 / 0.727 ± 0.258 & 0.925 / 0.708 ± 0.410 & 0.170 / $-0.729$ ± 0.132 \\ \hline
+    \IDPB{}     & 0.787 & 0.679 & $-0.211$ \\ \hline
+  \end{tabular}}
+\end{table}
+
+Tương quan này phụ thuộc cả hình dạng front mà thuật toán tìm được, không chỉ phụ thuộc mô hình: cùng vận tốc hằng,
+\IDPB{} có tương quan gộp 0.787 trong khi \IDP{} là 0.957 (ở 1000 thế hệ: NSGA-II gốc 0.61, \IDP{} 0.88, \IDPB{}
+0.35). Vì vậy khi so trước và sau khi đổi mô hình vận tốc, phải giữ cùng một cấu hình. Bảng~\ref{tab:tdsp-best} cho
+giá trị tốt nhất của \IDP{}.
+
+\begin{table}[H]
+  \centering
+  \caption{Giá trị tốt nhất của \IDP{} (200 thế hệ, trung bình 20 seed)}
+  \label{tab:tdsp-best}
+  \begin{tabular}{|l|c|c|c|}
+    \hline
+    \textbf{Mô hình} & \textbf{min $f_1$} & \textbf{min $f_2$ (kg)} & \textbf{max $f_3$} \\ \hline
+    Vận tốc hằng             & 2309.9 & 204.2 & 0.866 \\ \hline
+    Theo giờ, rời kho 6:00   & 2292.0 & 257.6 & 0.890 \\ \hline
+    Theo giờ, rời muộn nhất  & 2196.3 & 261.3 & 1.000 (mọi seed) \\ \hline
+  \end{tabular}
+\end{table}
+
+\textbf{Chỉ đổi vận tốc theo giờ thì $f_2$ chưa tách khỏi $f_1$.} Khi mọi xe rời kho lúc 6:00, tương quan gộp của
+\IDP{} chỉ giảm 0.03 (0.957 → 0.925). Nguyên nhân thấy rõ ở phân bố quãng đường theo giờ (Bảng~\ref{tab:tdsp-gio}).
+
+\begin{table}[H]
+  \centering
+  \caption{Phân bố quãng đường theo khung giờ của hai lời giải đầu mút (\IDP{}, \%)}
+  \label{tab:tdsp-gio}
+  \begin{tabular}{|l|c|c|c|c|}
+    \hline
+    \textbf{Lời giải} & \textbf{6h--8h} & \textbf{8h--10h} & \textbf{10h--12h} & \textbf{sau 12h} \\ \hline
+    min $f_1$ & 60.7 & 38.7 & 0.6 & 0.0 \\ \hline
+    min $f_2$ & 62.8 & 33.4 & 3.7 & 0.0 \\ \hline
+  \end{tabular}
+\end{table}
+
+Mọi xe rời kho cùng lúc 6:00, và tuyến muộn nhất kết thúc trung bình khoảng 10:00 đến 10:30. Gần như toàn bộ quãng
+đường nằm trong 6:00 đến 12:00, nên mọi tuyến chịu cùng một dải vận tốc, và số km vẫn quyết định cả $f_1$ lẫn $f_2$.
+Lời giải min $f_2$ có né giờ chậm, nhưng rất ít: lượng phát thải trên mỗi km của nó thấp hơn lời giải min $f_1$ khoảng
+1\% (6.6 đến 9.5~g/km trên khoảng 860~g/km, $p < 0.005$), bằng cách đẩy một phần nhỏ quãng đường ra sau đáy cao điểm
+sáng chứ không tránh hẳn giờ cao điểm. Vậy giả thuyết ``đổi vận tốc thì bài toán về đúng ba mục tiêu'' \textbf{không
+đúng} ở dạng này.
+
+$f_2$ tuyệt đối tăng khoảng 25\% (204 → 258~kg), vì vận tốc trung bình theo km chỉ khoảng 28.5 đến 29.2~km/h; ở vận
+tốc đó hệ số phát thải khoảng 850 đến 870~g/km, so với 679~g/km ở 40~km/h. $f_1$ gần như không đổi, vì $F_1$ của bài
+gốc không phụ thuộc vận tốc.
+
+Ở 1000 thế hệ, số liệu tương quan không nhất quán: tương quan gộp của NSGA-II gốc tăng từ 0.607 lên 0.833 khi chuyển
+sang vận tốc theo giờ. Vì chỉ có 10 seed, nhóm không rút kết luận từ số này.
+
+\section{Thí nghiệm phụ: luật rời kho muộn nhất}
+\label{sec:roi-muon}
+
+\textbf{Luật.} Mỗi xe rời kho muộn nhất sao cho đến khách đầu tiên không sau $ETa$ của khách đó, nhưng không sớm hơn
+6:00. Sau đó giờ đi tiếp tính như cũ. Đây là một \textbf{luật cố định}, không phải biến quyết định: thuật toán không
+được chọn giờ rời. Giờ rời chỉ phụ thuộc khách đầu của tuyến, nên quy hoạch động vẫn cho nghiệm chính xác.
+
+Căn cứ để thử: lời giải hài lòng lớn nhất trên case29 mất điểm vì có khách bị xe đến trước giờ mở khung, do xe rời kho
+6:00 trong khi khung của các khách đó mở lúc 7:00 đến 8:00 (Hình~\ref{fig:timeline-case29}).
+
+\textbf{Kết quả} (20 seed, 200 thế hệ):
+\begin{itemize}
+  \item Tương quan $f_1$--$f_2$ theo lần chạy chuyển sang âm ($-0.73$ với \IDP{}), tức trong một front $f_1$ và $f_2$
+        đánh đổi nhau thật. Với \IDPB{}, tương quan gộp cũng âm ($-0.211$).
+  \item Lời giải ít khí thải né giờ chậm rõ hơn: phát thải trên mỗi km thấp hơn lời giải min $f_1$ khoảng 3 đến 4\%
+        (26.6~g/km với NSGA-II gốc, 34.9~g/km với \IDP{}), so với khoảng 1\% khi rời 6:00. Cả 20 seed đều cùng chiều.
+  \item Các tuyến rời kho từ 6:00 đến khoảng 7:40; với lời giải min $f_1$ của \IDP{}, 58\% số tuyến rời sau 6:00.
+\end{itemize}
+
+Phần lớn thay đổi đến từ chính luật, không phải từ vận tốc (Bảng~\ref{tab:tdsp-late}).
+
+\begin{table}[H]
+  \centering
+  \caption{Ảnh hưởng của luật rời kho (\IDP{}, trung bình 20 seed)}
+  \label{tab:tdsp-late}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{|l|l|c|c|c|c|c|}
+    \hline
+    \textbf{Giờ rời} & \textbf{Lời giải} & $\boldsymbol{f_1}$ \textbf{(CNY)} & \textbf{Phạt đến sớm (CNY)} & \textbf{Tổng phút đến sớm} & $\boldsymbol{f_2}$ \textbf{(kg)} & $\boldsymbol{f_3}$ \\ \hline
+    6:00      & min $f_1$ & 2292.0 & 91.0  & 273 & 262.3 & 0.771 \\ \hline
+    6:00      & min $f_2$ & 2335.8 & 106.3 & 319 & 257.6 & 0.729 \\ \hline
+    muộn nhất & min $f_1$ & 2196.3 & 4.4   & 13  & 273.4 & 0.966 \\ \hline
+    muộn nhất & min $f_2$ & 2286.1 & 55.9  & 168 & 261.3 & 0.822 \\ \hline
+  \end{tabular}}
+\end{table}
+
+min $f_1$ giảm khoảng 4\%, chủ yếu vì phạt đến sớm giảm từ 91 xuống 4.4~CNY. $f_3 = 1.0$ ở mọi seed nên mục tiêu
+$f_3$ bão hoà. Thí nghiệm này có ba giới hạn:
+\begin{itemize}
+  \item Luật chưa được chạy với vận tốc hằng, nên \textbf{chưa tách được} phần nào do luật và phần nào do vận tốc.
+        Bản đối chứng cần chạy là vận tốc hằng cộng giờ rời $ETa - c/v \times 60$.
+  \item Trong mô hình này, xe chờ không tốn nhiên liệu hay khí thải, nên rời muộn không bị tính chi phí gì. Nếu thực
+        tế xe chờ vẫn tốn nhiên liệu thì lợi ích này bị phóng đại.
+  \item Chỉ chạy 200 thế hệ.
+\end{itemize}
+Vì vậy đây là một luật giờ rời cố định, không phải ``xe chọn giờ rời tối ưu''. Kết quả chỉ gợi ý rằng khi giờ rời có
+ảnh hưởng thì $f_2$ tách được khỏi $f_1$.
+
+\section{Bất nhất trong bài mở rộng}
+
+Khi dùng bài của Wang và cộng sự~\cite{wang2026} làm nguồn hàm vận tốc, nhóm ghi nhận các chỗ sau:
+\begin{itemize}
+  \item Công thức khí thải vẫn dùng $v^3$ như bài gốc (lỗi (1) ở mục~\ref{sec:loi-bai-bao}).
+  \item Table~5 có số của hai biến thể trùng y hệt cột NSGA-III và NSGA-II ở Table~8.
+  \item Cùng một thuật toán mà Table~6 và Table~9 cho số khác nhau.
+  \item Table~14 thiếu khách 9; tuyến 2 đúng ra là 0-17-29-9-0, dài 54.28~km.
+  \item Cột độ dài của Table~15 bị lệch dòng từ tuyến 8.
+  \item Table~16 khớp hoàn toàn với dữ liệu case29 của nhóm.
+\end{itemize}
+
+\section{Hạn chế}
+
+\begin{itemize}
+  \item Chỉ một instance (case29) và một kịch bản thời tiết (nắng); chưa thử mưa hay sương mù, chưa làm Solomon.
+  \item Quy ước ô 15 phút là của nhóm; chưa thử độ dài ô khác để xem kết quả có nhạy không.
+  \item Chưa cho xe chọn giờ xuất phát như một biến quyết định.
+  \item HV và IGD chỉ so được trong từng thí nghiệm; 10 seed ở 1000 thế hệ cho kết luận yếu hơn.
+\end{itemize}
+Mô hình chính của báo cáo vẫn giữ vận tốc hằng để so với bài báo; vận tốc theo giờ được trình bày như một thí nghiệm
+riêng.

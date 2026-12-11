@@ -1,0 +1,192 @@
+\chapter{Thuật toán}
+\label{ch:thuattoan}
+
+Chương này mô tả thuật toán của nhóm gồm ba phần: cách mã hoá và giải mã lời giải, NSGA-II tự viết (gọi là
+NSGA-II gốc hay baseline), và năm nhóm cải tiến I, L, D, P, A. Cơ sở lý thuyết của các kỹ thuật đã trình bày ở
+Chương~\ref{ch:lythuyet}; ở đây chỉ nêu những gì nhóm chọn và lý do chọn. Kết quả thực nghiệm dùng để chọn nằm ở
+Chương~\ref{ch:ketqua}.
+
+\section{Mã hoá và giải mã}
+
+Mỗi cá thể là một \textbf{hoán vị của $n$ khách}, không chứa dấu ngăn tuyến. Bài báo dùng hoán vị có số 0 làm dấu
+ngăn tuyến. Nhóm bỏ dấu ngăn vì hai lý do: lai ghép và đột biến trên hoán vị luôn cho ra hoán vị hợp lệ, và số xe
+do bộ giải mã quyết định nên không bị toán tử di truyền làm hỏng.
+
+Bộ giải mã biến một hoán vị thành ba giá trị mục tiêu qua ba bước:
+\begin{enumerate}
+  \item \textbf{Cắt tuyến.} Mặc định là \code{capacity\_time} (mục~\ref{subsec:cat-tuyen}). Cải tiến P thay bước
+        này bằng cách cắt tối ưu theo quy hoạch động (mục~\ref{sec:cai-tien-P}).
+  \item \textbf{Mô phỏng thời gian dọc từng tuyến.} Xe rời kho lúc kho mở cửa. Giờ đến khách kế tiếp bằng giờ
+        rời khách trước cộng $c_{ij}/v \times 60$ phút; đến sớm thì chờ tới $ETa$; giờ rời khách bằng giờ bắt đầu
+        phục vụ cộng $s_i$.
+  \item \textbf{Tính mục tiêu.} Tính $F_1$ đến $F_4$, $f_2$ và $f_3$, trả về $(f_1, f_2, 1 - f_3)$ cùng số xe vượt
+        đội xe ($CV$) để xử lý ràng buộc.
+\end{enumerate}
+
+Bước cắt \code{capacity\_time} phải tự mô phỏng thời gian để biết khi nào xe sẽ đến sau $LT$. Cách mô phỏng ở
+bước này phải giống hệt bước 2, nên cả hai dùng chung một hàm tính giờ đến.
+
+\section{NSGA-II gốc}
+\label{sec:nsga2-baseline}
+
+NSGA-II được nhóm tự viết theo Deb và cộng sự~\cite{deb2002}. Bảng~\ref{tab:nsga2-lua-chon} so các thành phần
+của nhóm với bài báo. Các lựa chọn dựa trên lý do kỹ thuật hoặc thực nghiệm, không nhất thiết theo bài báo.
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{Các thành phần của NSGA-II gốc}
+  \label{tab:nsga2-lua-chon}
+  \begin{tabularx}{\textwidth}{|p{2.5cm}|Y|p{2.6cm}|Y|}
+    \hline
+    \textbf{Thành phần} & \textbf{Nhóm dùng} & \textbf{Bài báo} & \textbf{Lý do} \\ \hline
+    Mã hoá & hoán vị khách, bộ giải mã cắt tuyến & hoán vị có số 0 làm dấu ngăn & toán tử luôn cho lời giải hợp lệ \\ \hline
+    Khởi tạo & hoán vị ngẫu nhiên & ngẫu nhiên & khởi tạo heuristic là cải tiến I \\ \hline
+    Chọn cha mẹ & giải đấu nhị phân: hạng thấp hơn thắng, cùng hạng thì khoảng cách chen chúc lớn hơn thắng & giống, không ghi kích thước & NSGA-II chuẩn \\ \hline
+    Lai ghép & OX, $P_c = 0.7$ & OBX & OX giữ cụm khách đi liền nhau; thắng OBX trong thực nghiệm (mục~\ref{sec:kq-lua-chon}) \\ \hline
+    Đột biến & với xác suất $P_m$: đảo đoạn hoặc hoán đổi (50/50) & đột biến mọi cá thể & đột biến mọi cá thể làm hỏng lời giải tốt; thua trong thực nghiệm \\ \hline
+    Ràng buộc đội xe & quan hệ trội có ràng buộc, $CV$ = số xe vượt & ràng buộc cứng & không cần chọn hệ số phạt \\ \hline
+    Chọn lọc môi trường & gộp cha mẹ và con ($2N$), lấy theo lớp, lớp cuối lấy theo khoảng cách chen chúc & & NSGA-II chuẩn \\ \hline
+    Loại cá thể trùng & mỗi hoán vị chỉ giữ một bản; bản sao chỉ lấp chỗ khi thiếu & & không loại thì quần thể cuối chỉ còn 13 đến 24 hoán vị khác nhau trên 80 \\ \hline
+    Số ngẫu nhiên & một bộ sinh duy nhất khởi tạo từ seed & & cùng seed cho cùng kết quả \\ \hline
+  \end{tabularx}
+\end{table}
+
+Tham số NSGA-II lấy theo bài báo: $N = 80$, $P_c = 0.7$, $P_m = 0.1$ cho Solomon và 0.2 cho case29, 200 thế hệ.
+
+Bài báo viết không rõ ở hai chỗ thuộc phần đột biến. Thứ nhất, bài báo mô tả: mỗi cá thể bốc một số ngẫu nhiên,
+nhỏ hơn $P_m$ thì đảo đoạn, lớn hơn hoặc bằng $P_m$ thì hoán đổi. Đọc đúng chữ thì đứa con nào cũng bị đột biến.
+Nhóm giữ cách đọc này làm biến thể \code{always} để so sánh. Thứ hai, ``inversion ba điểm'' trong Hình~4a của bài
+báo không khớp với phép đảo đoạn thông thường; nhóm dùng phép đảo đoạn thông thường ở cả hai biến thể.
+
+\section{Cải tiến I: khởi tạo thông minh}
+
+Hoán vị ngẫu nhiên, khi cắt theo \code{capacity\_time}, sinh ra nhiều tuyến ngắn, đi vòng và đến muộn, nên quần
+thể ban đầu nằm rất xa vùng tốt. Cải tiến I sinh $N$ hoán vị từ ba nguồn theo tỉ lệ 20/20/60, tức 16/16/48 cá thể
+khi $N = 80$ (Bảng~\ref{tab:init}).
+
+\begin{table}[H]
+  \centering
+  \caption{Ba nguồn sinh quần thể ban đầu của cải tiến I}
+  \label{tab:init}
+  \begin{tabularx}{\textwidth}{|l|Y|}
+    \hline
+    \textbf{Nguồn} & \textbf{Cách sinh} \\ \hline
+    Láng giềng gần nhất & đi từ kho, mỗi bước chọn khách chưa ghé gần nhất; không xét khung giờ \\ \hline
+    Theo khung giờ & lần lượt chọn khách có $ETa$ nhỏ nhất; hoà thì chọn khách gần điểm trước hơn \\ \hline
+    Ngẫu nhiên & như NSGA-II gốc \\ \hline
+  \end{tabularx}
+\end{table}
+
+Hai nguồn heuristic luôn cho cùng một hoán vị, nên chỉ cá thể đầu của mỗi nguồn giữ bản gốc; các cá thể còn lại
+là bản gốc sau 1 đến 3 lần hoán đổi hai vị trí ngẫu nhiên. Quần thể được khử trùng; quá 50 lần thử thì sinh ngẫu
+nhiên bù. I không tốn thêm lần đánh giá nào trong vòng lặp. Tinh chỉnh trên seed 100 đến 104 không tìm được tỉ lệ
+nào thắng đều trên cả ba instance thử, nên nhóm giữ 20/20/60.
+
+\section{Cải tiến L: tìm kiếm cục bộ trong tuyến}
+
+Sau đột biến, mỗi con được chạy tìm kiếm cục bộ với xác suất $p_{ls} = 0.2$. Con được giải mã thành tuyến; với mỗi
+tuyến có từ 2 khách, thử một bước 2-opt và một bước Or-opt (đoạn 1 đến 3 khách) theo kiểu nhận cải thiện đầu tiên.
+Mỗi ứng viên được nối lại thành hoán vị và chấm bằng đúng bộ giải mã của NSGA-II. Ứng viên được nhận nếu tổng có
+trọng số $\sum_k w_k g_k / s_k$ giảm, với trọng số $w$ bốc từ phân phối Dirichlet một lần cho mỗi lần gọi. Mỗi lần
+gọi có ngân sách cứng: tối đa 40 ứng viên, 5 bước được nhận và 2 lượt duyệt.
+
+Khó khăn chính là \textbf{lệch biên tuyến}: sau khi đảo thứ tự trong một tuyến, cắt lại hoán vị có thể ra bộ tuyến
+khác. Với chính sách loại ứng viên khi bộ tuyến đổi (\code{reject}), 71 đến 88\% ứng viên bị loại vì lý do này.
+Nhóm dùng chính sách \code{evaluate\_actual}: nhận kết quả thật của bộ giải mã dù bộ tuyến đã đổi. Chính sách này
+tốt nhất trên 2/3 instance khi tinh chỉnh. L tốn 3.4 đến 7.8 lần số lần đánh giá của NSGA-II gốc, vì mọi ứng
+viên, kể cả bị loại, đều được đếm.
+
+\section{Cải tiến D: ước lượng mật độ SDE}
+
+Cải tiến D thay khoảng cách chen chúc bằng ước lượng mật độ SDE~\cite{li2014sde} ở cả hai chỗ NSGA-II dùng khoảng
+cách chen chúc: chọn cha mẹ và chọn cá thể sống sót.
+\begin{itemize}
+  \item \textbf{Chuẩn hoá.} Khoảng cách đo trên mục tiêu chuẩn hoá min-max theo chính tập đang xét, vì $f_1$ cỡ vài
+        nghìn còn $1 - f_3$ nhỏ hơn 1.
+  \item \textbf{Độ thưa.} Độ thưa của $p$ là khoảng cách SDE tới láng giềng gần thứ $k = 1$; hoà thì xét tiếp láng
+        giềng thứ 2, 3, \dots
+  \item \textbf{Cắt từng bước.} Khi lớp cuối phải bỏ bớt cá thể, D bỏ lần lượt từng cá thể đông nhất và tính lại
+        mật độ sau mỗi lần bỏ, giống thủ tục cắt của SPEA2~\cite{zitzler2001}.
+  \item \textbf{Archive ngoài.} Archive giữ mọi lời giải không bị trội qua các thế hệ, có sức chứa giới hạn.
+        Archive được cài đặt nhưng \textbf{tắt} trong cấu hình cuối: NSGA-II đã có tính tinh hoa, nên khi sức chứa
+        bằng $N$ thì archive luôn trùng với front của quần thể cuối.
+\end{itemize}
+
+Tinh chỉnh trên seed 100 đến 104 so kNN và SDE với $k = 1, 3, 5$. Không cấu hình nào thắng trên cả bốn instance
+thử; SDE với $k = 1$ có hạng trung bình tốt nhất (2.50) và mạnh nhất ở instance lớn nhất. D không dùng bộ sinh số
+ngẫu nhiên và không tốn thêm lần đánh giá.
+
+\section{Cải tiến P: tách tuyến tối ưu bằng quy hoạch động}
+\label{sec:cai-tien-P}
+
+Cải tiến P dùng thuật toán tách tuyến của Prins~\cite{prins2004}: giữ nguyên thứ tự khách, chỉ chọn chỗ cắt tối
+ưu bằng công thức~\eqref{eq:prins}. Cung $(i, j)$ chỉ tồn tại khi tuyến không vượt tải.
+\begin{itemize}
+  \item \textbf{Chi phí vô hướng.} Chi phí của một cung là tổng có trọng số~\eqref{eq:prins-trong-so} của
+        $(f_1, f_2, 1 - f_3)$ trên tuyến đó. Kết quả là tối ưu chính xác cho tổng có trọng số, vì cả ba mục tiêu
+        cộng được theo tuyến và chi phí một tuyến chỉ phụ thuộc khách trong tuyến đó. Thang đo $s_k$ của $f_1$,
+        $f_2$ là trung bình trên ba hoán vị tất định (thứ tự chỉ số, láng giềng gần nhất, theo $ETa$).
+  \item \textbf{Giới hạn đội xe.} Trạng thái quy hoạch động là (vị trí cắt, số tuyến đã dùng), chỉ cho phép tối đa
+        $m$ tuyến.
+  \item \textbf{Hai chế độ.}
+  \begin{itemize}
+    \item \code{every\_eval}: mọi lần chấm đều dùng quy hoạch động; mỗi cá thể mang một vector trọng số Dirichlet
+          riêng, lưu theo cá thể để chấm lại cùng một hoán vị luôn ra cùng kết quả.
+    \item \code{polish}: tiến hoá giữ nguyên cách cắt của NSGA-II gốc. Sau thế hệ cuối, mỗi hoán vị trong quần
+          thể được chấm lại bằng quy hoạch động với $K = 10$ vector trọng số cố định, lấy từ lưới đơn hình tất
+          định. Các điểm mới được gộp với quần thể cuối, rồi lấy tập không bị trội.
+  \end{itemize}
+\end{itemize}
+
+Nhóm chọn \code{polish}. Trên RC201-100, \code{every\_eval} hơn \code{polish} 0.061 HV nhưng chưa có ý nghĩa thống
+kê ($p = 0.055$), trong khi tốn khoảng 9 lần thời gian (mục~\ref{sec:kq-cung-chi-phi}). \code{polish} tốn thêm
+$N \times K = 800$ lần đánh giá, khoảng 5\% của 16\,080 lần ở 200 thế hệ. \code{polish} không đổi quần thể tiến
+hoá nên không tương tác với các cải tiến khác. $K = 30$ chỉ hơn $K = 10$ khoảng 0.001 đến 0.005 HV, trong khi tốn
+gấp 1.6 đến 2.2 lần.
+
+\section{Cải tiến A: xác suất lai ghép và đột biến thích nghi}
+
+Với mỗi cặp cha mẹ, $P_c$ và $P_m$ là hàm tuyến tính của $r/R_{\max}$, trong đó $r$ là hạng không trội tốt nhất
+của hai cha mẹ và $R_{\max}$ là hạng lớn nhất trong quần thể. Biến thể được dùng trong ablation cho
+$P_c \in [0.7, 0.9]$ và $P_m \in [0.1, 0.3]$. Biến thể mặc định ban đầu ($[0.6, 0.9]$ và $[0.05, 0.3]$) làm R201-50
+kém đi ($\Delta HV = -0.091$, $p = 0.001$). A có thêm hai cơ chế phụ:
+\begin{itemize}
+  \item quay về $P_c$, $P_m$ gốc khi trên 90\% quần thể nằm ở lớp 1;
+  \item tăng $P_m$ khi lớp 1 không đổi trong $k$ thế hệ.
+\end{itemize}
+Cả hai gần như không kích hoạt trong thực nghiệm: tỉ lệ cá thể ở lớp 1 chỉ lên tới khoảng 0.28 đến 0.5, và lớp 1
+thay đổi sau gần như mọi thế hệ.
+
+\section{Gắn cải tiến vào vòng lặp}
+
+Hình~\ref{fig:algorithm-idp} cho thấy vị trí của các cải tiến trong vòng lặp NSGA-II, và Bảng~\ref{tab:gan-cai-tien}
+tóm tắt người phụ trách, nơi can thiệp và chi phí thêm của từng cải tiến.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.8\textwidth]{final/f03_algorithm}
+  \caption{Vòng lặp NSGA-II của nhóm. Các ô viền màu là cải tiến được giữ trong cấu hình cuối của Phần I (\IDP{})}
+  \label{fig:algorithm-idp}
+\end{figure}
+
+\begin{table}[H]
+  \centering
+  \caption{Năm nhóm cải tiến của Phần I}
+  \label{tab:gan-cai-tien}
+  \begin{tabularx}{\textwidth}{|c|c|Y|Y|}
+    \hline
+    \textbf{Cải tiến} & \textbf{Người làm} & \textbf{Can thiệp vào} & \textbf{Số lần đánh giá thêm} \\ \hline
+    I & TV2 & quần thể ban đầu & không \\ \hline
+    L & TV2 & con sau đột biến & mọi ứng viên thử (3.4 đến 7.8 lần NSGA-II gốc) \\ \hline
+    D & TV3 & chọn cha mẹ, chọn lọc môi trường & không \\ \hline
+    P & TV4 & bộ giải mã (\code{polish} sau thế hệ cuối) & $N \times K = 800$ \\ \hline
+    A & TV4 & xác suất lai ghép và đột biến & không \\ \hline
+  \end{tabularx}
+\end{table}
+
+Mọi cải tiến tuân theo một quy tắc chung: \textbf{mỗi cải tiến bật tắt bằng một cờ trong file cấu hình, mặc định
+tắt, và khi tắt thì mã của cải tiến không gọi bộ sinh số ngẫu nhiên lần nào}. Chỉ cần bốc thừa một số ngẫu nhiên là
+dãy số phía sau lệch đi, và kết quả không còn trùng NSGA-II gốc cùng seed. Nhờ quy tắc này, tắt hết cờ cho ra kết
+quả trùng từng bit với NSGA-II gốc (kiểm bằng kiểm thử hồi quy, Chương~\ref{ch:caidat}). Vì vậy ablation tách được
+đóng góp của từng cải tiến khỏi nhiễu ngẫu nhiên.

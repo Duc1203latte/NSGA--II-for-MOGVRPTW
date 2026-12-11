@@ -1,0 +1,196 @@
+\chapter{Giới thiệu}
+\label{ch:gioithieu}
+
+\section{Bối cảnh}
+
+Giao hàng trong đô thị ngày càng phổ biến cùng với sự phát triển của thương mại điện tử. Doanh nghiệp vận
+tải muốn giảm chi phí, xã hội đòi hỏi giảm khí thải, còn khách hàng muốn nhận hàng đúng giờ hẹn. Ba yêu cầu
+này xung đột nhau. Thêm xe giúp giao đúng giờ hơn nhưng tốn thêm chi phí cố định, làm tăng tổng quãng đường
+và do đó tăng khí thải. Dùng ít xe thì rẻ, nhưng một xe phải phục vụ nhiều khách nên khó giao đúng giờ cho
+tất cả.
+
+Về mô hình, đây là bài toán định tuyến xe có khung thời gian (VRPTW): một kho, một đội xe giống nhau, mỗi khách
+có lượng hàng, thời gian dỡ hàng và khung giờ nhận hàng. Lời giải cho biết mỗi xe phục vụ những khách nào và
+theo thứ tự nào. VRPTW là bài toán NP-khó vì chứa bài toán người du lịch (TSP) như một trường hợp riêng, nên
+khi số khách lên tới vài chục thì các phương pháp giải chính xác trở nên quá chậm. Khi đưa khí thải vào hàm
+mục tiêu, bài toán trở thành định tuyến xe xanh (GVRP).
+
+Khi xét đồng thời chi phí, khí thải và mức hài lòng của khách, không còn một lời giải tốt nhất duy nhất:
+muốn cải thiện mục tiêu này thì phải chịu thiệt ở mục tiêu khác. Đầu ra cần tìm là một tập Pareto, gồm các lời
+giải mà ở mỗi lời giải không thể làm tốt hơn mục tiêu nào mà không làm xấu đi ít nhất một mục tiêu khác. Thuật
+toán tiến hoá đa mục tiêu phù hợp với yêu cầu này vì nó làm việc trên cả một quần thể, nên một lần chạy cho ra
+nhiều lời giải trải dọc mặt Pareto. Người ra quyết định sau đó chọn phương án hợp với ưu tiên của mình.
+
+\section{Bài báo gốc và vai trò của nó}
+
+Đề tài xuất phát từ bài báo của Li và cộng sự~\cite{li2025}. Bài báo đề xuất mô hình MOGVRPTW ba mục tiêu (chi
+phí, khí thải, mức hài lòng) và giải bằng NSGA-III với ba cải tiến: khởi tạo quần thể, tìm kiếm cục bộ và cơ
+chế giữ đa dạng. Bài báo so sánh với NSGA-II và một số thuật toán khác. Năm 2026, cùng nhóm tác giả công bố
+một bài mở rộng~\cite{wang2026}, thêm vận tốc phụ thuộc giờ trong ngày và thời tiết, dùng lại dữ liệu thực tế
+29 khách. Nhóm dùng bài mở rộng này làm nguồn hàm vận tốc ở Chương~\ref{ch:vantoc}.
+
+Nhóm dùng bài báo gốc làm nguồn mô hình, tham số và dữ liệu, đồng thời làm mốc để so sánh kết quả. Nhóm không
+coi số liệu của bài báo là đáp án, vì ba lý do:
+\begin{itemize}
+  \item Bài báo có một số công thức sai, trong đó có công thức làm khí thải âm (mục~\ref{sec:loi-bai-bao}).
+  \item Bài báo không mô tả đủ các chi tiết cần để cài đặt, ví dụ cách chia hoán vị thành các tuyến hay thời
+        điểm tính mức hài lòng (mục~\ref{sec:gia-dinh}).
+  \item Ở một vài chỗ, số liệu của bài báo mâu thuẫn với chính nó.
+\end{itemize}
+
+Vì vậy, tính đúng đắn của cài đặt được kiểm bằng các ca kiểm thử tính tay trên mô hình mà nhóm đã sửa và thống
+nhất (Chương~\ref{ch:caidat}), không phải bằng mức độ khớp với số của bài báo. Khi kết quả của nhóm khác bài
+báo, báo cáo ghi lại chỗ khác cùng nguyên nhân phân tích được. Nhóm không chỉnh mã nguồn hay giả định chỉ để số
+liệu khớp. Nhóm cũng không bắt buộc dùng đúng phương pháp của bài báo: mọi lựa chọn về mã hoá, toán tử di
+truyền và cải tiến đều có lập luận kỹ thuật hoặc được chọn bằng thực nghiệm có kiểm định thống kê.
+
+\section{Dữ liệu}
+\label{sec:du-lieu}
+
+Nhóm dùng đúng mười instance của bài báo: chín instance trích từ bộ benchmark Solomon~\cite{solomon1987} và
+một case thực tế gồm 29 khách.
+
+\subsection{Bộ benchmark Solomon}
+
+Bộ Solomon gồm 56 instance 100 khách, chia thành sáu nhóm C1, C2, R1, R2, RC1, RC2. Chữ cái cho biết cách phân
+bố vị trí khách: C là phân cụm, R là ngẫu nhiên, RC là kết hợp cả hai. Chữ số cho biết loại khung giờ: nhóm 1
+có chân trời lập lịch ngắn nên mỗi xe phục vụ được ít khách, nhóm 2 có chân trời dài nên mỗi xe phục vụ được
+nhiều khách. Các bản 25 và 50 khách gồm đúng 25 và 50 khách đầu tiên của bản 100 khách. Ở quy mô 100 khách,
+bài báo dùng RC201 thay cho RC202; nhóm giữ nguyên lựa chọn này. Bảng~\ref{tab:solomon} tóm tắt các instance.
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{Các instance Solomon được sử dụng}
+  \label{tab:solomon}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{|l|c|c|c|c|c|c|c|}
+    \hline
+    \textbf{Instance} & \textbf{Số khách} & \textbf{Phân bố} & \textbf{Khung giờ kho} &
+    \textbf{Dỡ hàng} & \textbf{Khung kỳ vọng TB} & \textbf{Tổng nhu cầu} & \textbf{Số xe tối thiểu} \\
+     & & & \textbf{(phút)} & \textbf{(phút)} & \textbf{(phút)} & \textbf{(kg)} & \textbf{theo tải} \\ \hline
+    C102  & 25 / 50 / 100 & phân cụm   & [0, 1236] & 90 & 359 / 337 / 326 & 460 / 860 / 1810 & 2 / 3 / 5 \\ \hline
+    R201  & 25 / 50 / 100 & ngẫu nhiên & [0, 1000] & 10 & 114 / 116 / 116 & 332 / 721 / 1458 & 1 / 2 / 4 \\ \hline
+    RC202 & 25 / 50       & kết hợp    & [0, 960]  & 10 & 342 / 325       & 540 / 970        & 2 / 3 \\ \hline
+    RC201 & 100           & kết hợp    & [0, 960]  & 10 & 120             & 1724             & 5 \\ \hline
+  \end{tabular}}
+\end{table}
+
+Số xe tối thiểu theo tải bằng tổng nhu cầu chia cho tải trọng $R = 400$~kg rồi làm tròn lên. Khi dùng cho mô
+hình MOGVRPTW, dữ liệu Solomon được điều chỉnh ở bốn điểm:
+\begin{itemize}
+  \item \textbf{Hai khung giờ lồng nhau.} File dữ liệu chỉ có một khung giờ cho mỗi khách. Nhóm lấy khung này
+        làm khung kỳ vọng $[ETa, LTb]$ và nới thêm 30 phút ở mỗi đầu để được khung quy định
+        $[ET, LT] = [\max(0, ETa - 30),\ LTb + 30]$, theo quy tắc của bài báo.
+  \item \textbf{Tải trọng xe.} Nhóm dùng $R = 400$~kg như bài báo ghi, khác tải trọng gốc của Solomon (200 cho
+        nhóm C1, 1000 cho nhóm R2 và RC2). Với giá trị này chỉ cần 1 đến 5 xe là chở đủ hàng, nên số xe trong
+        lời giải chủ yếu do khung giờ quyết định.
+  \item \textbf{Đơn vị.} Toạ độ được coi là km, nhu cầu được coi là kg. Xe chạy 40~km/h nên đi một đơn vị
+        khoảng cách mất 1.5 phút, chậm hơn quy ước gốc của Solomon (một đơn vị ứng với một phút).
+  \item \textbf{Đội xe.} Mỗi instance có tối đa 25 xe. Lời giải dùng quá số xe này được xử lý bằng quan hệ trội
+        có ràng buộc (mục~\ref{sec:nsga2-ly-thuyet}).
+\end{itemize}
+
+\subsection{Case thực tế 29 khách}
+
+Case thực tế lấy từ Table~8 của bài báo, gồm một kho và 29 khách trong một vùng khoảng $28 \times 22$~km
+(Hình~\ref{fig:case29-map}). Mỗi khách có toạ độ (km), nhu cầu (tấn), thời gian dỡ hàng (5 đến 35 phút) và một
+khung giờ nhận hàng tính theo giờ trong ngày. Khoảng cách giữa hai điểm là khoảng cách Euclid trên toạ độ gốc.
+Bảng~\ref{tab:case29} tóm tắt các đặc điểm chính.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.75\textwidth]{final_idpb/f01_case29_map}
+  \caption{Vị trí kho và 29 khách của case thực tế. Kích thước điểm tỉ lệ với nhu cầu}
+  \label{fig:case29-map}
+\end{figure}
+
+\begin{table}[H]
+  \centering
+  \caption{Đặc điểm của case thực tế 29 khách}
+  \label{tab:case29}
+  \begin{tabular}{|l|l|}
+    \hline
+    \textbf{Đặc điểm} & \textbf{Giá trị} \\ \hline
+    Tải trọng xe $R$  & 4000 kg \\ \hline
+    Tổng nhu cầu      & 31.32 tấn, cần tối thiểu 8 xe (bài báo dùng 9 đến 10 xe) \\ \hline
+    Giờ mở cửa kho    & 6:00 đến 12:00, xe rời kho lúc 6:00 \\ \hline
+    Độ rộng khung giờ & 90 đến 270 phút, trung bình 193 phút \\ \hline
+    Khung kỳ vọng     & bằng khung quy định \\ \hline
+  \end{tabular}
+\end{table}
+
+Table~8 chỉ cho mỗi khách một khung giờ, còn quy tắc nới 30 phút chỉ áp dụng cho bộ Solomon. Vì vậy với case này
+nhóm lấy khung kỳ vọng bằng khung quy định: mức hài lòng của một khách bằng 100 nếu xe đến trong khung và bằng 0
+nếu đến ngoài khung. Giờ rời kho 6:00 được suy ra từ kết quả của bài báo: nếu xe rời kho lúc 0:00 thì mọi khách
+đều nhận hàng trước giờ mở khung, mức hài lòng xấp xỉ 0, trái với giá trị lớn nhất $f_3 = 1.0000$ mà bài báo
+báo cáo. Các giả định này được trình bày ở mục~\ref{sec:gia-dinh}. Bài báo còn đưa ra ba bộ tuyến mẫu cho case
+này (Table~11, 12, 13), lần lượt tối ưu $f_1$, $f_2$ và $f_3$. Nhóm dùng ba bộ tuyến này để kiểm thử bộ giải mã.
+
+\section{Mục tiêu và đóng góp}
+
+Mục tiêu của nhóm là cài đặt NSGA-II cho bài toán MOGVRPTW, cải tiến thuật toán, đo đóng góp của từng cải tiến
+bằng kiểm định thống kê, rồi mở rộng mô hình ở những chỗ bài toán gốc còn yếu. Báo cáo chia làm hai phần
+(Bảng~\ref{tab:hai-phan}).
+
+\begin{table}[H]
+  \centering
+  \caption{Hai phần của báo cáo}
+  \label{tab:hai-phan}
+  \begin{tabularx}{\textwidth}{|l|Y|Y|}
+    \hline
+    \textbf{Phần} & \textbf{Nội dung} & \textbf{Câu hỏi chính} \\ \hline
+    I  & Mô hình đã sửa, NSGA-II tự viết, năm nhóm cải tiến, ablation, cấu hình cuối \IDP{} &
+         Trên mô hình đã sửa, cải tiến nào thật sự làm NSGA-II tốt hơn, khi so ở cùng chi phí tính toán? \\ \hline
+    II & Bốn hướng cải tiến thêm, cấu hình cuối \IDPB{}, vận tốc phụ thuộc giờ, độ bền của lời giải &
+         Từ kết quả Phần I còn cải thiện được gì, và kết luận có còn đúng khi mô hình hoặc dữ liệu thay đổi? \\ \hline
+  \end{tabularx}
+\end{table}
+
+Đóng góp của Phần I:
+\begin{itemize}
+  \item \textbf{Một mô hình đã kiểm chứng.} Nhóm sửa các công thức sai của bài báo, ghi nhận hai chỗ bài báo
+        tự mâu thuẫn và tự chốt các giả định bài báo không nói rõ. Bộ giải mã khớp độ dài 28 tuyến mẫu của bài
+        báo với sai số tối đa 0.024\% và qua toàn bộ các ca kiểm thử tính tay.
+  \item \textbf{Một quy tắc cắt tuyến theo thời gian.} Quy tắc \code{capacity\_time} cho phép thuật toán thử
+        phương án ``thêm xe để kịp giờ'', điều mà cách cắt chỉ theo tải trọng không bao giờ tạo ra được.
+  \item \textbf{NSGA-II tự viết}, với các lựa chọn thiết kế (lai ghép OX, đột biến theo xác suất, loại cá thể
+        trùng) được chọn bằng thực nghiệm 10 seed có kiểm định.
+  \item \textbf{Năm nhóm cải tiến} (khởi tạo thông minh, tìm kiếm cục bộ, đa dạng bằng SDE, tách tuyến tối ưu
+        bằng quy hoạch động, xác suất lai ghép và đột biến thích nghi), được đo đóng góp bằng ablation, so cả ở
+        cùng số thế hệ lẫn cùng số lần đánh giá.
+\end{itemize}
+
+Đóng góp của Phần II:
+\begin{itemize}
+  \item \textbf{Bốn hướng cải tiến thêm}, mỗi hướng xuất phát từ một kết quả của Phần I: tìm kiếm cục bộ giữa
+        các xe, lai ghép giữ nguyên tuyến (BCRC), archive lớn hơn quần thể, quy hoạch động định kỳ. BCRC được giữ
+        lại, tạo thành cấu hình cuối \IDPB{}.
+  \item \textbf{Mở rộng mô hình} với vận tốc phụ thuộc giờ trong ngày trên case thực tế, kèm một luật chọn giờ
+        rời kho.
+  \item \textbf{Thử nghiệm độ bền}: đánh giá các lời giải trên front khi thời gian chạy và thời gian dỡ hàng lệch
+        ngẫu nhiên so với kế hoạch.
+\end{itemize}
+
+\section{Bố cục báo cáo}
+
+Chương~\ref{ch:lythuyet} trình bày cơ sở lý thuyết dùng chung cho cả hai phần.
+
+Phần I gồm các chương:
+\begin{itemize}
+  \item Chương~\ref{ch:mohinh}: mô hình bài toán, các lỗi của bài báo và các giả định của nhóm.
+  \item Chương~\ref{ch:thuattoan}: mã hoá, NSGA-II và năm nhóm cải tiến.
+  \item Chương~\ref{ch:caidat}: cài đặt và kiểm thử.
+  \item Chương~\ref{ch:thucnghiem}: thiết kế thực nghiệm.
+  \item Chương~\ref{ch:ketqua}: kết quả.
+  \item Chương~\ref{ch:thaoluan}: thảo luận và hạn chế.
+\end{itemize}
+
+Phần II gồm các chương:
+\begin{itemize}
+  \item Chương~\ref{ch:caitienthem}: các hướng cải tiến thêm và cấu hình cuối \IDPB{}.
+  \item Chương~\ref{ch:vantoc}: mở rộng mô hình với vận tốc phụ thuộc giờ.
+  \item Chương~\ref{ch:doben}: độ bền của lời giải.
+\end{itemize}
+
+Chương~\ref{ch:ketluan} trình bày kết luận và hướng phát triển.

@@ -1,0 +1,501 @@
+\chapter{Cải tiến thêm và cấu hình cuối I+D+P+B}
+\label{ch:caitienthem}
+
+Sau khi chốt \IDP{}, nhóm thử thêm một số hướng cải tiến. Mỗi hướng phải xuất phát từ một kết quả đã có ở Phần I,
+và nhóm không đặt mục tiêu ``phải thắng'': hướng nào thử mà không tốt hơn thì vẫn ghi lại kết quả. Chương này nêu căn
+cứ và quy tắc thí nghiệm (\ref{sec:can-cu}), rồi trình bày bốn hướng đổi thuật toán (\ref{sec:route-ls} đến
+\ref{sec:dp-dinh-ky}) và cấu hình cuối \IDPB{} trên đủ 10 instance (\ref{sec:idpb}).
+
+\section{Căn cứ và quy tắc thí nghiệm}
+\label{sec:can-cu}
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{Các hướng làm thêm và căn cứ từ Phần I}
+  \label{tab:huong-them}
+  \begin{tabularx}{\textwidth}{|p{3.2cm}|c|Y|c|}
+    \hline
+    \textbf{Hướng} & \textbf{Người làm} & \textbf{Căn cứ từ Phần I} & \textbf{Kết quả} \\ \hline
+    Tìm kiếm cục bộ giữa các xe & TV2 & L chỉ sửa trong một tuyến, và 71 đến 88\% bước đi bị loại vì nối tuyến rồi
+    cắt lại thì ra bộ tuyến khác. Chưa có toán tử nào chia lại khách giữa các xe & \ref{sec:route-ls} \\ \hline
+    Tìm kiếm cục bộ một lần ở cuối & TV2 & L chạy mọi thế hệ tốn 3.4 đến 7.8 lần số lần đánh giá; P chỉ chạy một lần ở
+    cuối, tốn thêm 5\% và tăng HV ở mọi seed & \ref{sec:route-ls} \\ \hline
+    Lai ghép giữ nguyên tuyến (BCRC) & TV3 & OX thắng OBX rõ rệt (C102-25: 0.890 so với 0.542; R201-50: 0.980 so với
+    0.401) vì giữ nguyên một đoạn liền của cha mẹ; lai ghép theo tuyến giữ cấu trúc ở mức cả tuyến & \ref{sec:bcrc} \\ \hline
+    Archive lớn hơn quần thể & TV3 & Với \IDP{} ở 1000 thế hệ, front trước bước \code{polish} gần như lấp đầy quần thể
+    (case29: 77.8/80); archive cùng sức chứa 80 thì không đổi gì & \ref{sec:archive} \\ \hline
+    Quy hoạch động định kỳ & TV4 & Trên RC201-100, \code{every\_eval} hơn \code{polish} $+0.061$ HV ($p = 0.055$)
+    nhưng tốn khoảng 9 lần thời gian; chưa thử mức nào ở giữa & \ref{sec:dp-dinh-ky} \\ \hline
+    Vận tốc theo giờ & TV4 & Với vận tốc hằng, $f_2 = 0.679$~kg/km $\times$ tổng km nên $f_1$, $f_2$ tương quan 0.60
+    đến 0.98; theo MEET đã sửa, hệ số phát thải là 679~g/km ở 40~km/h nhưng 1033~g/km ở 22~km/h & Chương~\ref{ch:vantoc} \\ \hline
+    Độ bền của lời giải & TV1 & Lời giải chi phí nhỏ nhất trên case29 dùng đúng 8 xe, bằng số xe tối thiểu theo tải,
+    nên lịch giao có thể không có chỗ dư & Chương~\ref{ch:doben} \\ \hline
+  \end{tabularx}
+\end{table}
+
+Phần II giữ mọi quy tắc của Phần I (Chương~\ref{ch:thucnghiem}), cộng thêm bốn quy tắc:
+\begin{enumerate}
+  \item \textbf{Mỗi ý một cờ, mặc định tắt.} Tắt cờ phải ra đúng kết quả cũ với cùng seed. Điều này được kiểm cho
+        từng nhánh: tắt cờ thì kết quả trùng từng bit với \code{final\_g200} (case29, R201-50, C102-25; NSGA-II gốc và
+        \IDP{}; seed 0 và 1).
+  \item \textbf{Đổi thuật toán thì so với \IDP{}}, không so với NSGA-II gốc, vì câu hỏi của Phần II là ``có tốt hơn cái
+        đang có không''. Dùng cùng bộ seed (20 seed ở 200 thế hệ, 10 seed ở 1000 thế hệ) và kiểm định Wilcoxon.
+  \item \textbf{Luôn báo kèm số lần đánh giá và thời gian chạy}, để không lặp lại trường hợp của L: thắng khi so cùng
+        số thế hệ nhưng thua khi so cùng chi phí. Hướng nào tốn thêm chi phí thì phải có thêm ít nhất một phép so ở
+        cùng chi phí.
+  \item \textbf{Đổi mô hình thì chạy ở thí nghiệm riêng.} Tham số mô hình vận tốc được thêm vào danh sách tham số mô
+        hình, nên bộ phân tích tự báo lỗi nếu trộn với kết quả của mô hình gốc. Kết quả chính của báo cáo vẫn là mô hình
+        vận tốc hằng, vì đó là mô hình dùng để so với bài báo.
+\end{enumerate}
+
+Mọi thí nghiệm của các thành viên được chạy lại trên một máy khác. Với các cấu hình có số thế hệ cố định, kết quả
+trùng từng seed với số đã nộp ($f_1$ nhỏ nhất, $f_2$ nhỏ nhất, $f_3$ lớn nhất, số điểm front, số lần đánh giá); chỉ
+cột thời gian chạy khác. Bật đồng thời cờ của nhiều nhánh (ví dụ tìm kiếm cục bộ giữa các xe cùng quy hoạch động định
+kỳ) chương trình vẫn chạy được, và mọi cá thể cuối chấm lại ra đúng giá trị mục tiêu đã lưu.
+
+\section{Tìm kiếm cục bộ giữa các xe}
+\label{sec:route-ls}
+
+\subsection{Cách làm}
+
+Khác với L chỉ đảo thứ tự trong một tuyến, \code{route\_ls} thao tác trực tiếp trên bộ tuyến:
+\begin{itemize}
+  \item Sau đột biến, mỗi con có xác suất $p_{ls} = 0.2$ được chạy tìm kiếm cục bộ với ba toán tử giữa hai xe:
+        relocate, swap và 2-opt*.
+  \item Mỗi lần thử chỉ tính lại hai tuyến bị đổi; lời giải cuối vẫn được chấm lại đầy đủ.
+  \item Lời giải được cải thiện giữ nguyên bộ tuyến mới, không nối lại rồi cắt lại, nên không còn bị loại vì cắt lại
+        ra bộ tuyến khác như L.
+\end{itemize}
+\code{final\_ls} chạy cùng thủ tục đó một lần trên front cuối, sau \code{polish}. Có hai biến thể: IDP\_F2 dùng ba toán
+tử giữa xe, IDP\_F5 thêm 2-opt và Or-opt trong tuyến. Số lần đánh giá được đếm theo cách bảo thủ: mỗi ứng viên tính
+là một lần, dù thực tế chỉ tính lại hai tuyến; vì vậy cần nhìn thêm thời gian chạy.
+
+\subsection{Kết quả ở cùng số thế hệ}
+
+\begin{table}[H]
+  \centering
+  \caption{$\Delta HV$ so với \IDP{} ở 200 thế hệ (số seed thắng trên 20, p rank-sum)}
+  \label{tab:route-ls}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{|l|c|c|c|c|c|c|}
+    \hline
+    \textbf{Instance} & \textbf{HV \IDP{}} & \textbf{IDP\_R ($p_{ls}$ 0.2)} & \textbf{IDP\_R ($p_{ls}$ 0.05)} & \textbf{IDP\_F2} & \textbf{IDP\_F5} & \textbf{I+L+D+P} \\ \hline
+    C102-25   & 1.043 & +0.098 (20, $p < 0.001$) & +0.074 (19, $p < 0.001$) & +0.009 (18, $p$ 0.10) & +0.013 (20, $p$ 0.23) & +0.074 (20, $p < 0.001$) \\ \hline
+    R201-50   & 0.863 & +0.139 (20, $p < 0.001$) & +0.045 (16, $p$ 0.009)   & +0.022 (20, $p$ 0.18) & +0.020 (20, $p$ 0.18) & +0.124 (19, $p < 0.001$) \\ \hline
+    RC201-100 & 0.673 & +0.091 (17, $p < 0.001$) & +0.036 (13, $p$ 0.035)   & +0.012 (20, $p$ 0.42) & +0.014 (20, $p$ 0.36) & +0.102 (18, $p < 0.001$) \\ \hline
+    case29    & 0.729 & +0.142 (18, $p < 0.001$) & +0.112 (16, $p < 0.001$) & +0.010 (20, $p$ 0.48) & +0.006 (19, $p$ 0.58) & +0.069 (15, $p$ 0.008) \\ \hline
+    Lần đánh giá / \IDP{} & 1 & 8.1--8.6 & 2.8--2.9 & 1.03--1.17 & 1.03--1.17 & 3.2--6.6 \\ \hline
+    Thời gian / \IDP{}    & 1 & 1.6--3.3 & 1.2--1.6 & 1.01--1.06 & 0.98--1.06 & 2.4--5.4 \\ \hline
+  \end{tabular}}
+\end{table}
+
+Ở cùng số thế hệ, \code{route\_ls} tốt hơn \IDP{} rõ trên cả bốn instance, ngang hoặc hơn L cũ mà chạy nhanh hơn L
+cũ (RC201-100: 67 giây so với 232 giây). \code{final\_ls} tăng HV rất ít: hầu như seed nào cũng tăng nên signed-rank
+có ý nghĩa ($p < 0.001$), điều hợp lý vì đây là cùng một lần chạy trước và sau bước cuối, nhưng rank-sum không có ý
+nghĩa ở instance nào.
+
+\subsection{Kết quả ở cùng chi phí}
+
+\IDP{} được chạy thêm thế hệ cho tới khi bằng chi phí của IDP\_R (Bảng~\ref{tab:route-ls-chi-phi}).
+
+\begin{table}[H]
+  \centering
+  \caption{$\Delta HV$ của IDP\_R ($p_{ls} = 0.2$) so với \IDP{} ở cùng chi phí (số seed thắng, p)}
+  \label{tab:route-ls-chi-phi}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{|l|c|c|c|}
+    \hline
+    \textbf{Instance} & \textbf{Cùng số lần đánh giá} & \textbf{Cùng thời gian, máy thứ nhất} & \textbf{Cùng thời gian, máy thứ hai} \\ \hline
+    C102-25   & thắng: +0.062 (20/20, $p < 0.001$)          & thắng: +0.076 (20/20, $p < 0.001$) & thắng: +0.073 (20/20, $p < 0.001$) \\ \hline
+    R201-50   & \textbf{thua}: $-0.102$ (1/20, $p < 0.001$) & thắng: +0.074 (17/20, $p < 0.001$) & thắng: +0.038 (15/20, $p$ 0.005) \\ \hline
+    RC201-100 & \textbf{thua}: $-0.127$ (0/20, $p < 0.001$) & thắng: +0.079 (17/20, $p < 0.001$) & thắng: +0.046 (16/20, $p$ 0.010) \\ \hline
+    case29    & \textbf{thua}: $-0.050$ (5/20, $p$ 0.027)   & thắng: +0.068 (14/20, $p$ 0.008)   & thắng: +0.075 (14/20, $p$ 0.003) \\ \hline
+  \end{tabular}}
+\end{table}
+
+Ở cùng số lần đánh giá, \code{route\_ls} lặp lại đúng vấn đề của L: thắng trên C102-25 và thua trên ba instance còn
+lại. Ở cùng thời gian, nó thắng cả bốn instance, nhưng biên độ phụ thuộc máy (R201-50: $+0.074$ trên máy thứ nhất,
+$+0.038$ trên máy thứ hai). Với $p_{ls} = 0.05$, kết luận ở cùng thời gian còn đổi theo máy: máy thứ nhất thắng trên
+R201-50 ($p = 0.025$) và RC201-100 ($p = 0.002$), còn máy thứ hai thì không khác ($p = 0.15$ và 0.98). Trên case29,
+68\% bước đi của \code{route\_ls} bị loại vì vượt tải, do xe đã gần đầy: 8 đến 9 xe chở 31.32 tấn, trong khi tối thiểu
+là 8 xe.
+
+\textbf{Quyết định: tắt \code{route\_ls} và \code{final\_ls}.} Phần I đã tắt L vì L thua khi so cùng số lần đánh giá,
+nên \code{route\_ls} phải theo cùng quy ước; phép so cùng thời gian lại không ổn định giữa hai máy.
+
+\section{Lai ghép giữ nguyên tuyến BCRC}
+\label{sec:bcrc}
+
+\subsection{Cách làm}
+
+BCRC~\cite{ombuki2006} tạo con theo bốn bước:
+\begin{enumerate}
+  \item Cắt hai cha mẹ $p_1$ và $p_2$ thành các tuyến.
+  \item Chọn ngẫu nhiên một tuyến của $p_2$, rồi bỏ các khách của tuyến đó khỏi các tuyến của $p_1$. Các tuyến khác
+        của $p_1$ giữ nguyên thứ tự khách.
+  \item Chèn lại từng khách vừa bỏ, theo thứ tự ngẫu nhiên, vào vị trí làm tăng quãng đường ít nhất mà không vượt tải.
+        Nếu không tuyến nào còn chỗ thì mở tuyến mới.
+  \item Nối các tuyến thành một hoán vị; bộ giải mã chấm hoán vị này như mọi cá thể khác.
+\end{enumerate}
+Hai con của một cặp là $\mathrm{bcrc}(p_1, p_2)$ và $\mathrm{bcrc}(p_2, p_1)$. Mỗi cặp được lai ghép (với xác suất
+$P_c$) dùng BCRC với xác suất $p_{route}$, còn lại dùng OX. BCRC không chấm thêm cá thể nào, nên số lần đánh giá bằng
+\IDP{}; thời gian tăng vì mỗi lần lai ghép phải cắt tuyến hai cha mẹ và chèn từng khách. Giới hạn đã biết: bước chèn
+chỉ xét quãng đường, không xét khung giờ.
+
+\subsection{Tinh chỉnh và kết quả trên bốn instance}
+
+Tinh chỉnh dùng seed 100 đến 104 ở 200 thế hệ (Bảng~\ref{tab:bcrc-tune}).
+
+\begin{table}[H]
+  \centering
+  \caption{$\Delta HV$ của BCRC so với \IDP{} theo $p_{route}$ (số seed thắng trên 5)}
+  \label{tab:bcrc-tune}
+  \begin{tabular}{|l|c|c|c|}
+    \hline
+    \textbf{Instance} & $\boldsymbol{p_{route} = 0.2}$ & $\boldsymbol{p_{route} = 0.5}$ & $\boldsymbol{p_{route} = 1.0}$ \\ \hline
+    C102-25   & +0.048 (5) & +0.050 (4) & \textbf{+0.086} (5) \\ \hline
+    R201-50   & \textbf{+0.117} (5) & +0.095 (5) & +0.049 (4) \\ \hline
+    RC201-100 & +0.025 (4) & \textbf{+0.091} (4) & $-0.006$ (3) \\ \hline
+    case29    & +0.201 (5) & \textbf{+0.230} (5) & +0.043 (4) \\ \hline
+  \end{tabular}
+\end{table}
+
+Nhóm chọn $p_{route} = 0.5$: tốt nhất trên 2/4 instance và không kém ở instance nào. Chỉ dùng BCRC ($p_{route} = 1.0$)
+cho kết quả kém trên RC201-100 và case29; nhóm cho rằng khi thiếu OX, quần thể mất đa dạng về thứ tự khách giữa các
+tuyến. Bảng~\ref{tab:bcrc-4} so với \IDP{} trên seed báo cáo.
+
+\begin{table}[H]
+  \centering
+  \caption{BCRC ($p_{route} = 0.5$) so với \IDP{} trên bốn instance}
+  \label{tab:bcrc-4}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{|l|c|c|c|c|c|c|c|}
+    \hline
+    \textbf{Instance} & \textbf{HV \IDP{} (200)} & $\boldsymbol{\Delta HV}$ \textbf{BCRC (200)} & \textbf{Thắng} & \textbf{Thời gian} &
+    $\boldsymbol{\Delta HV}$ \textbf{\IDP{} chạy 260 thế hệ} & $\boldsymbol{\Delta HV}$ \textbf{BCRC (1000)} & \textbf{Thời gian (1000)} \\ \hline
+    C102-25   & 0.991 & \textbf{+0.094} & 20/20 & ×1.38 & +0.007 ($p$ 0.08) & \textbf{+0.086} ($p$ 0.0002) & ×1.50 \\ \hline
+    R201-50   & 0.794 & \textbf{+0.145} & 20/20 & ×1.29 & +0.032 ($p$ 0.06) & +0.048 ($p$ 0.070) & ×1.47 \\ \hline
+    RC201-100 & 0.742 & \textbf{+0.123} & 19/20 & ×1.32 & +0.028 ($p$ 0.20) & \textbf{+0.099} ($p$ 0.005) & ×1.61 \\ \hline
+    case29    & 0.740 & \textbf{+0.185} & 20/20 & ×1.18 & +0.023 ($p$ 0.22) & \textbf{+0.192} ($p$ 0.0009) & ×1.16 \\ \hline
+  \end{tabular}}
+\end{table}
+
+Ở 200 thế hệ, BCRC hơn \IDP{} trên cả bốn instance với $p < 10^{-4}$. Ở 1000 thế hệ, nó hơn có ý nghĩa trên 3/4
+instance; với R201-50, $p = 0.070$ theo rank-sum và 0.049 theo signed-rank. Để kiểm tra phần lợi này có phải chỉ do
+chạy lâu hơn hay không, nhóm cho \IDP{} chạy 260 thế hệ, tức khoảng cùng thời gian với BCRC: cách đó chỉ được
+$\Delta HV$ từ $+0.007$ đến $+0.032$ và không có ý nghĩa. Độ lệch chuẩn HV cũng giảm trên 3/4 instance, tức kết quả
+ổn định hơn giữa các seed. Theo từng mục tiêu (Bảng~\ref{tab:bcrc-muc-tieu}), BCRC mở rộng front mạnh về phía ít khí
+thải, tức ít km, vì bước chèn tối ưu đúng quãng đường. Đổi lại, lời giải hài lòng nhất trên R201-50 và RC201-100 kém
+đi, vì bước chèn không xét khung giờ.
+
+\begin{table}[H]
+  \centering
+  \caption{Giá trị mục tiêu tốt nhất, \IDP{} → \IDP{} + BCRC (200 thế hệ)}
+  \label{tab:bcrc-muc-tieu}
+  \begin{tabular}{|l|c|c|c|}
+    \hline
+    \textbf{Instance} & $\boldsymbol{f_1}$ \textbf{nhỏ nhất} & $\boldsymbol{f_2}$ \textbf{nhỏ nhất (kg)} & $\boldsymbol{f_3}$ \textbf{lớn nhất} \\ \hline
+    C102-25   & 1187 → 1168   & 116.0 → 109.3 & 0.990 → 0.988 \\ \hline
+    R201-50   & 5165 → 4906   & 667.9 → \textbf{526.0} ($-21\%$) & 0.869 → 0.833 \\ \hline
+    RC201-100 & 11462 → 11125 & 1256.1 → \textbf{925.0} ($-26\%$) & 0.775 → 0.711 \\ \hline
+    case29    & 2310 → 2227   & 204.2 → 199.3 & 0.866 → \textbf{0.878} \\ \hline
+  \end{tabular}
+\end{table}
+
+Kết quả này xác nhận giả thuyết suy ra từ việc OX thắng OBX: giữ cấu trúc ở mức cả tuyến thì tốt hơn.
+
+\section{Archive lớn hơn quần thể}
+\label{sec:archive}
+
+Nhóm bật archive của D với sức chứa 160 và 240 và chạy 1000 thế hệ; kết quả cuối, và đầu vào của \code{polish}, là
+archive. Kết quả: \textbf{không có tác dụng}. Hai sức chứa cho kết quả giống hệt nhau, và HV bằng \IDP{}
+($\Delta HV$ từ $-0.001$ đến 0, $p \ge 0.85$). Nguyên nhân nằm ở chính căn cứ ban đầu (Bảng~\ref{tab:archive}).
+
+\begin{table}[H]
+  \centering
+  \caption{Kích thước front trước bước \code{polish} (1000 thế hệ, trung bình 10 seed)}
+  \label{tab:archive}
+  \begin{tabular}{|l|c|c|c|c|}
+    \hline
+    \textbf{Instance} & \textbf{Front \IDP{}} & \textbf{Số vector mục tiêu} & \textbf{Archive 240} & \textbf{Archive 240} \\
+     & \textbf{(cá thể)} & \textbf{khác nhau} & \textbf{lúc cuối} & \textbf{lớn nhất} \\ \hline
+    C102-25   & 42.3 & 42.3 & 43.9 & 96 \\ \hline
+    R201-50   & 65.6 & 65.0 & 82.5 & 162 \\ \hline
+    RC201-100 & 59.5 & 59.1 & 66.7 & 126 \\ \hline
+    case29    & \textbf{77.8} & \textbf{23.8} & 23.8 & 64 \\ \hline
+  \end{tabular}
+\end{table}
+
+Trên case29, front gần đầy quần thể chỉ vì trùng mục tiêu. Bước loại trùng của NSGA-II so sánh hoán vị, mà nhiều hoán
+vị khác nhau, chẳng hạn cùng các tuyến nhưng xếp tuyến theo thứ tự khác, lại cắt ra cùng một bộ tuyến. Archive bỏ trùng
+theo vector mục tiêu nên chỉ còn 23.8 điểm; khoảng 2/3 quần thể cuối trên case29 là bản trùng chiếm chỗ. Trên R201-50
+và RC201-100, archive có lúc vượt 80 và giữ thêm khoảng 7 đến 17 điểm ở cuối, nhưng các điểm thêm nằm sát điểm đã có
+nên HV và IGD không đổi. Một hướng suy ra nhưng chưa thử: loại trùng theo bộ tuyến hoặc theo vector mục tiêu thay vì
+theo hoán vị.
+
+\section{Quy hoạch động định kỳ}
+\label{sec:dp-dinh-ky}
+
+Ở Phần I có hai thái cực: \code{polish} (quy hoạch động một lần ở cuối) và \code{every\_eval} (quy hoạch động ở mọi lần
+chấm). Quy hoạch động định kỳ thử mức ở giữa: thuật toán tiến hoá như bình thường, và cứ mỗi $T$ thế hệ thì chạy bước
+\code{polish} trên lớp 1 rồi thêm các lời giải mới vào quần thể trước bước chọn lọc. Nền là I+D, 20 seed
+(Bảng~\ref{tab:dp-dinh-ky}).
+
+\begin{table}[H]
+  \centering
+  \caption{$\Delta HV$ so với \code{polish} (p rank-sum, thời gian so với \code{polish})}
+  \label{tab:dp-dinh-ky}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{|l|c|c|c|c|}
+    \hline
+    \textbf{Instance} & \code{every\_eval} & $\boldsymbol{T = 10}$ & $\boldsymbol{T = 25}$ & $\boldsymbol{T = 50}$ \\ \hline
+    RC201-100 & +0.146 ($p < 0.001$; 15--21×) & $-0.032$ ($p$ 0.08; 8.1--11.8×) & $-0.029$ ($p$ 0.13; 3.6--5.6×) & $-0.024$ ($p$ 0.23; 2.1--2.5×) \\ \hline
+    R201-50   & +0.069 ($p < 0.001$; 10--14×) & +0.000 ($p$ 0.85; 5.6--7.1×) & +0.003 ($p$ 0.91; 2.6--3.0×) & +0.004 ($p$ 0.57; 1.6--1.9×) \\ \hline
+  \end{tabular}}
+\end{table}
+
+Quy hoạch động định kỳ không giữ được phần lợi của \code{every\_eval}. Trên RC201-100 cả ba mức $T$ còn thấp hơn
+\code{polish}, dù không có ý nghĩa thống kê; trên R201-50 chúng chỉ giữ được 1 đến 6\% phần lợi. Chi phí tăng gần
+tuyến tính theo số lần gọi quy hoạch động. Nhóm giữ P ở chế độ \code{polish}.
+
+\section{Cấu hình cuối I+D+P+B trên 10 instance}
+\label{sec:idpb}
+
+Từ kết quả ở mục~\ref{sec:bcrc}, nhóm thêm BCRC ($p_{route} = 0.5$) vào cấu hình cuối, gọi là \textbf{\IDPB{}}
+(Hình~\ref{fig:algorithm-idpb}). Cấu hình này được chạy trên đủ 10 instance, cùng seed với thí nghiệm cuối của Phần I
+(200 thế hệ seed 0 đến 19; 1000 thế hệ seed 0 đến 9). Các lần chạy cũ của NSGA-II gốc, \IDP{} và I+L+D+P được giữ
+nguyên, không chạy lại.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.8\textwidth]{final_idpb/f03_algorithm}
+  \caption{Vòng lặp NSGA-II với bốn cải tiến của cấu hình cuối \IDPB{} (ô viền màu)}
+  \label{fig:algorithm-idpb}
+\end{figure}
+
+\textbf{Lưu ý về số liệu.} Vì HV được chuẩn hoá theo mọi điểm của mọi cấu hình trong cùng thí nghiệm, thêm \IDPB{}
+làm mọi số HV và IGD đổi, kể cả của NSGA-II gốc và \IDP{}. Ví dụ HV của NSGA-II gốc trên C102-25 ở 200 thế hệ là 0.865
+ở Bảng~\ref{tab:hv-cuoi} nhưng 0.838 ở đây. Giá trị $f_1$, $f_2$, $f_3$, SP, số điểm front và thời gian của các cấu
+hình cũ không đổi. Số trong mục này không so ngang với số trong Chương~\ref{ch:ketqua}.
+
+\subsection{Hypervolume}
+
+\begin{table}[H]
+  \centering
+  \caption{HV trên 10 instance với cấu hình cuối \IDPB{}. Ô đậm: cao nhất trong cùng ngân sách}
+  \label{tab:hv-idpb}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{|l|c|c|c|c|c|c|c|}
+    \hline
+    \textbf{Instance} & \textbf{Gốc (200)} & \textbf{\IDP{} (200)} & \textbf{\IDPB{} (200)} & \textbf{I+L+D+P (200)} & \textbf{Gốc (1000)} & \textbf{\IDP{} (1000)} & \textbf{\IDPB{} (1000)} \\ \hline
+    C102-25   & 0.838 & 1.145 & \textbf{1.195} & 1.188 & 0.980 & 1.094 & \textbf{1.149} \\ \hline
+    R201-25   & 0.784 & 0.872 & \textbf{0.946} & 0.898 & 0.917 & 0.950 & \textbf{0.988} \\ \hline
+    RC202-25  & 0.895 & 0.966 & \textbf{1.056} & 1.021 & 0.925 & 0.945 & \textbf{1.050} \\ \hline
+    C102-50   & 0.533 & 1.068 & \textbf{1.254} & 1.046 & 0.774 & 1.151 & \textbf{1.254} \\ \hline
+    R201-50   & 0.580 & 0.821 & \textbf{0.958} & 0.935 & 0.846 & 0.942 & \textbf{0.990} \\ \hline
+    RC202-50  & 0.671 & 0.970 & \textbf{1.051} & 1.025 & 0.741 & 0.957 & \textbf{1.041} \\ \hline
+    C102-100  & 0.260 & 1.030 & \textbf{1.265} & 1.045 & 0.469 & 1.061 & \textbf{1.266} \\ \hline
+    R201-100  & 0.328 & 0.691 & \textbf{0.858} & 0.796 & 0.547 & 0.732 & \textbf{0.886} \\ \hline
+    RC201-100 & 0.389 & 0.850 & 0.905 & \textbf{0.955} & 0.696 & 0.960 & \textbf{0.977} \\ \hline
+    case29    & 0.629 & 0.787 & \textbf{0.961} & 0.857 & 0.683 & 0.724 & \textbf{0.916} \\ \hline
+  \end{tabular}}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{\IDPB{} hơn NSGA-II gốc có ý nghĩa thống kê trên 10/10 instance ở cả 200 lẫn 1000 thế hệ} (HV và IGD
+        đều $p < 0.005$), trong khi \IDP{} chỉ đạt 7/10 ở 1000 thế hệ.
+  \item Ở 200 thế hệ, \IDPB{} có HV cao nhất trên 9/10 instance. Ngoại lệ là RC201-100, nơi I+L+D+P cao hơn nhưng tốn
+        6.6 lần số lần đánh giá. Ở 1000 thế hệ, \IDPB{} cao nhất trên 10/10 instance, và độ lệch chuẩn nhỏ hơn \IDP{}
+        ở 8/10 instance (Hình~\ref{fig:hv-box-idpb}).
+\end{itemize}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{final_idpb/f09_hv_box}
+  \caption{Phân bố HV qua 20 seed ở 200 thế hệ của bốn cấu hình. HV chuẩn hoá riêng từng instance}
+  \label{fig:hv-box-idpb}
+\end{figure}
+
+\subsection{So trực tiếp với I+D+P}
+
+Hai cấu hình chạy cùng seed, cùng số lần đánh giá, chỉ khác lai ghép (Bảng~\ref{tab:idpb-vs-idp}).
+
+\begin{table}[H]
+  \centering
+  \caption{$\Delta HV = HV(\IDPB{}) - HV(\IDP{})$}
+  \label{tab:idpb-vs-idp}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{|l|c|c|c|c|c|c|}
+    \hline
+    \textbf{Instance} & $\boldsymbol{\Delta HV}$ \textbf{(200)} & \textbf{Seed thắng} & $\boldsymbol{p}$ & $\boldsymbol{\Delta HV}$ \textbf{(1000)} & \textbf{Seed thắng} & $\boldsymbol{p}$ \\ \hline
+    C102-25   & \textbf{+0.050} & 19/20 & $< 0.001$ & \textbf{+0.054} & 10/10 & $< 0.001$ \\ \hline
+    R201-25   & \textbf{+0.075} & 17/20 & $< 0.001$ & +0.039          & 5/10  & 0.151 \\ \hline
+    RC202-25  & \textbf{+0.090} & 20/20 & $< 0.001$ & \textbf{+0.105} & 10/10 & $< 0.001$ \\ \hline
+    C102-50   & \textbf{+0.187} & 20/20 & $< 0.001$ & \textbf{+0.103} & 10/10 & $< 0.001$ \\ \hline
+    R201-50   & \textbf{+0.137} & 20/20 & $< 0.001$ & +0.048          & 7/10  & 0.070 \\ \hline
+    RC202-50  & \textbf{+0.081} & 19/20 & $< 0.001$ & \textbf{+0.084} & 7/10  & 0.019 \\ \hline
+    C102-100  & \textbf{+0.235} & 20/20 & $< 0.001$ & \textbf{+0.205} & 10/10 & $< 0.001$ \\ \hline
+    R201-100  & \textbf{+0.168} & 20/20 & $< 0.001$ & \textbf{+0.155} & 10/10 & $< 0.001$ \\ \hline
+    RC201-100 & \textbf{+0.055} & 16/20 & $< 0.001$ & +0.017          & 5/10  & 0.545 \\ \hline
+    case29    & \textbf{+0.173} & 20/20 & $< 0.001$ & \textbf{+0.192} & 9/10  & $< 0.001$ \\ \hline
+  \end{tabular}}
+\end{table}
+
+Ở 200 thế hệ, \IDPB{} hơn \IDP{} trên 10/10 instance; ở 1000 thế hệ, hơn có ý nghĩa trên 7/10 instance.
+Hình~\ref{fig:hoi-tu-idpb} cho thấy đường hội tụ của \IDPB{} nằm trên \IDP{} gần như suốt quá trình ở 9/10 instance.
+Số thế hệ \IDPB{} cần để bằng HV của NSGA-II gốc chạy đủ 1000 thế hệ là từ 10 (C102-100) đến 707 (R201-25); trên
+case29, \IDP{} cần 489 thế hệ còn \IDPB{} chỉ cần 144.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{final_idpb/f08_convergence}
+  \caption{HV trung bình 10 seed theo thế hệ (1000 thế hệ), front trước bước \code{polish}}
+  \label{fig:hoi-tu-idpb}
+\end{figure}
+
+\subsection{Đánh đổi giữa các mục tiêu}
+
+\begin{table}[H]
+  \centering
+  \caption{Giá trị tốt nhất, \IDP{} → \IDPB{} (1000 thế hệ)}
+  \label{tab:idpb-muc-tieu}
+  \begin{tabular}{|l|c|c|}
+    \hline
+    \textbf{Instance} & $\boldsymbol{f_2}$ \textbf{nhỏ nhất (kg)} & $\boldsymbol{f_3}$ \textbf{lớn nhất} \\ \hline
+    C102-25   & 114.9 → 110.1 & 0.992 → 0.992 \\ \hline
+    R201-25   & 299.7 → 271.8 & 0.887 → 0.876 \\ \hline
+    RC202-25  & 256.7 → 195.4 & 0.938 → 0.944 \\ \hline
+    C102-50   & 238.2 → 210.6 & 0.987 → 0.989 \\ \hline
+    R201-50   & 615.9 → 527.1 & \textbf{0.922 → 0.877} \\ \hline
+    RC202-50  & 516.2 → 412.9 & 0.939 → 0.929 \\ \hline
+    C102-100  & 634.9 → 486.6 & \textbf{0.949 → 0.984} \\ \hline
+    R201-100  & 1126.6 → 685.8 ($-39\%$) & \textbf{0.851 → 0.764} \\ \hline
+    RC201-100 & 1225.8 → 973.1 & 0.850 → 0.788 \\ \hline
+    case29    & 200.9 → 198.0 & 0.890 → 0.879 \\ \hline
+  \end{tabular}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{$f_2$ tốt hơn ở mọi instance}, có ý nghĩa ở 19/20 ô (hai ngân sách); giảm mạnh nhất trên R201-100
+        ($-41\%$ ở 200 thế hệ, $-39\%$ ở 1000 thế hệ).
+  \item \textbf{$f_1$ tốt hơn hoặc ngang}; không ô nào xấu đi có ý nghĩa.
+  \item \textbf{$f_3$ xấu đi trên R và RC}: giảm có ý nghĩa trên 5 instance R/RC ở 200 thế hệ, và trên R201-50,
+        R201-100 ở 1000 thế hệ. Trên C102 thì $f_3$ ngang hoặc tốt hơn (C102-100: 0.949 → 0.984).
+\end{itemize}
+
+Một giải thích khả dĩ, chưa kiểm chứng riêng: bước chèn của BCRC chỉ xét quãng đường, nên con của BCRC thiên về tuyến
+ngắn. C102 có khung giờ hẹp và khách tập trung thành cụm, nên tuyến ngắn thường cũng đúng giờ. Với R2 và RC2, tuyến
+dài, ít xe, khung giờ rộng, nên tuyến ngắn nhất thường đến lệch giờ nhiều khách hơn.
+
+\textbf{Hình dạng front.} Trên R và RC, \IDPB{} giữ số điểm front xấp xỉ hoặc nhiều hơn \IDP{} (R201-100: 94.5 → 132.5)
+và DM lớn hơn. Trên C102, front ít điểm hơn hẳn (C102-25: 48.2 → 9.9; C102-100: 52.2 → 19.9) và DM nhỏ hơn
+(Hình~\ref{fig:pareto-2d}). HV và IGD vẫn tốt hơn rõ, nghĩa là ít điểm nhưng các điểm đó gần tập tham chiếu hơn. Dù
+vậy, người ra quyết định sẽ có ít lựa chọn hơn để đánh đổi; đây là một hạn chế.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{final_idpb/f06_pareto_2d}
+  \caption{Front cuối của lần chạy có HV trung vị (200 thế hệ) trên C102-100, RC201-100 và case29. Hàng trên: chi
+           phí và hài lòng; hàng dưới: chi phí và khí thải}
+  \label{fig:pareto-2d}
+\end{figure}
+
+\textbf{Kết luận trên RC201-100 ở 1000 thế hệ phụ thuộc cách chuẩn hoá.} Trong thí nghiệm chỉ gồm các biến thể
+\IDP{} (mục~\ref{sec:bcrc}), BCRC trên RC201-100 ở 1000 thế hệ cho $\Delta HV = +0.099$, thắng 10/10 seed,
+$p = 0.005$. Ở đây, với đúng các lần chạy đó (kết quả từng lần chạy trùng khít), $\Delta HV$ chỉ còn $+0.017$, thắng
+5/10 seed, $p = 0.55$. Khác biệt đến từ chuẩn hoá: thí nghiệm ở đây có thêm NSGA-II gốc nên khoảng min-max rộng hơn.
+Trên RC201-100, \IDPB{} được $f_2$ nhưng mất $f_3$, và HV quy đổi hai thứ đó theo tỉ lệ do khoảng chuẩn hoá quyết
+định. Vậy ở instance này, \IDPB{} so với \IDP{} là một đánh đổi $f_2$ lấy $f_3$, không phải thắng rõ. Kiểm tra chéo:
+trên case29 hai thí nghiệm có cùng khoảng chuẩn hoá và cho cùng HV đến 6 chữ số (\IDP{} 0.724111, \IDPB{} 0.916489).
+
+\subsection{Lời giải trên case thực tế}
+
+Hình~\ref{fig:routes-case29} vẽ ba lời giải đầu mút trên front của \IDPB{} (gộp 10 seed, 1000 thế hệ). Lời giải chi
+phí nhỏ nhất ($f_1 = 2142$) dùng đúng 8 xe, bằng số xe tối thiểu theo tải, vì phí cố định 100~CNY mỗi xe; nó đi
+290.7~km. Lời giải khí thải nhỏ nhất gần như cùng quãng đường (290.4~km) nhưng dùng 9 xe nên đắt hơn 127~CNY. Lời giải
+hài lòng lớn nhất ($f_3 = 0.897$) đi nhiều km nhất (318.3~km) để giao đúng giờ nhiều khách hơn.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{final_idpb/f04_routes_case29}
+  \caption{Ba lời giải đầu mút của \IDPB{} trên case29: chi phí nhỏ nhất, khí thải nhỏ nhất, hài lòng lớn nhất}
+  \label{fig:routes-case29}
+\end{figure}
+
+Hình~\ref{fig:timeline-case29} cho thấy lời giải hài lòng lớn nhất giao 26/29 khách trong khung và không xe nào đến
+muộn. Ba khách 3, 5 và 17 bị đến sớm trước giờ mở khung (7:30, 7:00 và 8:00) vì xe rời kho lúc 6:00, nên $W = 0$ với
+ba khách này và $f_3 = 26/29 = 0.897$. Đây là lý do $f_3$ của nhóm không đạt 1.000 như bài báo: nhóm tính hài lòng tại
+giờ xe đến, nên đến sớm cũng bị trừ điểm.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{final_idpb/f05_timeline_case29}
+  \caption{Lịch giao của lời giải hài lòng lớn nhất trên case29: thanh xám là khung giờ, chấm là giờ xe đến}
+  \label{fig:timeline-case29}
+\end{figure}
+
+\subsection{Đặt cạnh bài báo và chi phí}
+
+\begin{table}[H]
+  \centering
+  \caption{Mức tăng HV so với NSGA-II của chính mỗi bên, với cấu hình cuối \IDPB{}}
+  \label{tab:bai-bao-idpb}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{|l|c|c|c|c|c|c|}
+    \hline
+    \textbf{Instance} & \textbf{Bài báo: NSGA-II → INSGA-III} & \textbf{Tăng} & \textbf{Nhóm, 200 thế hệ: gốc → \IDPB{}} & \textbf{Tăng} & \textbf{Nhóm, 1000 thế hệ} & \textbf{Tăng} \\ \hline
+    C102-25   & 0.845 → 0.861 & +1.9\%  & 0.838 → 1.195 & +42.5\%  & 0.980 → 1.149 & +17.3\% \\ \hline
+    R201-25   & 0.720 → 0.849 & +17.9\% & 0.784 → 0.946 & +20.8\%  & 0.917 → 0.988 & +7.8\% \\ \hline
+    RC202-25  & 0.731 → 0.818 & +11.9\% & 0.895 → 1.056 & +17.9\%  & 0.925 → 1.050 & +13.6\% \\ \hline
+    C102-50   & 0.737 → 0.858 & +16.4\% & 0.533 → 1.254 & +135.3\% & 0.774 → 1.254 & +62.0\% \\ \hline
+    R201-50   & 0.760 → 0.830 & +9.3\%  & 0.580 → 0.958 & +65.2\%  & 0.846 → 0.990 & +17.0\% \\ \hline
+    RC202-50  & 0.755 → 0.811 & +7.4\%  & 0.671 → 1.051 & +56.7\%  & 0.741 → 1.041 & +40.5\% \\ \hline
+    C102-100  & 0.779 → 0.829 & +6.4\%  & 0.260 → 1.265 & +387.0\% & 0.469 → 1.266 & +170.1\% \\ \hline
+    R201-100  & 0.530 → 0.753 & +41.9\% & 0.328 → 0.858 & +161.9\% & 0.547 → 0.886 & +61.9\% \\ \hline
+    RC201-100 & 0.692 → 0.803 & +16.1\% & 0.389 → 0.905 & +132.8\% & 0.696 → 0.977 & +40.4\% \\ \hline
+    case29    & 0.604 → 0.805 & +33.3\% & 0.629 → 0.961 & +52.7\%  & 0.683 → 0.916 & +34.1\% \\ \hline
+  \end{tabular}}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{final_idpb/f11_paper_vs_ours}
+  \caption{Mức tăng HV của bài báo (INSGA-III so với NSGA-II) và của nhóm (\IDPB{} so với NSGA-II gốc)}
+  \label{fig:bai-bao-idpb}
+\end{figure}
+
+Ở 200 thế hệ, mức tăng của nhóm lớn hơn của bài báo trên 10/10 instance; ở 1000 thế hệ là 9/10 instance, trừ
+R201-25 (Hình~\ref{fig:bai-bao-idpb}). Về giá trị mục tiêu (\IDPB{}, 1000 thế hệ, theo mô hình đã sửa của nhóm):
+\begin{itemize}
+  \item $f_1$ nhỏ nhất thấp hơn INSGA-III 2 đến 8 lần trên Solomon. Trên case29, $f_1$ nhỏ nhất là 2133 (200 thế hệ)
+        và 2142 (1000 thế hệ), so với 2262 của INSGA-III.
+  \item $f_2$ nhỏ nhất thấp hơn INSGA-III trên 8/9 instance Solomon. Ngoại lệ là C102-50 (209.0 so với 175.8), mà con
+        số 175.8 của bài báo chính là con số đáng ngờ đã nêu ở mục~\ref{sec:loi-bai-bao}. Trên case29, $f_2$ nhỏ nhất là
+        192.2, so với 140.65 của bài báo.
+  \item $f_3$ lớn nhất cao hơn hoặc ngang INSGA-III trên 8/9 instance Solomon, chỉ thấp hơn trên R201-100 (0.786 so với
+        0.865); đây là cái giá về $f_3$ của BCRC (với \IDP{} thì $f_3$ cao hơn hoặc ngang trên cả 9 instance). Trên
+        case29, $f_3$ lớn nhất là 0.897, so với 1.000 của bài báo.
+\end{itemize}
+Như ở mục~\ref{sec:kq-bai-bao}, đây chỉ là đặt cạnh, không phải kết luận ``tốt hơn bài báo''.
+
+\textbf{Chi phí.} \IDPB{} có cùng số lần đánh giá với \IDP{} (16\,880 ở 200 thế hệ). Thời gian đo có đối chứng, khi
+hai cấu hình chạy cùng lúc trên cùng máy, cho thấy BCRC tốn 1.2 đến 1.4 lần thời gian \IDP{} ở 200 thế hệ và 1.2 đến
+1.6 lần ở 1000 thế hệ.
+
+\section{Tóm tắt quyết định}
+
+\begin{table}[H]
+  \centering
+  \caption{Tóm tắt các hướng cải tiến thêm}
+  \label{tab:tom-tat-them}
+  \begin{tabularx}{\textwidth}{|l|Y|l|}
+    \hline
+    \textbf{Hướng} & \textbf{Kết quả} & \textbf{Quyết định} \\ \hline
+    \code{route\_ls} & thắng ở cùng số thế hệ; thua 3/4 instance ở cùng số lần đánh giá; ở cùng thời gian thì phụ thuộc máy & tắt \\ \hline
+    \code{final\_ls} & tăng HV rất ít, rank-sum không có ý nghĩa & tắt \\ \hline
+    BCRC ($p_{route} = 0.5$) & thắng 10/10 instance ở 200 thế hệ, 7/10 ở 1000 thế hệ, cùng số lần đánh giá; đổi một phần $f_3$ lấy $f_2$ trên R/RC & \textbf{bật}, cấu hình cuối \IDPB{} \\ \hline
+    Archive 160/240 & không đổi gì; front case29 chỉ có 23.8 vector mục tiêu khác nhau & tắt \\ \hline
+    Quy hoạch động định kỳ & không giữ được phần lợi của \code{every\_eval} & giữ \code{polish} \\ \hline
+  \end{tabularx}
+\end{table}

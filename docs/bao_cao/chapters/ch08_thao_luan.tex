@@ -1,0 +1,152 @@
+\chapter{Thảo luận}
+\label{ch:thaoluan}
+
+Chương~\ref{ch:ketqua} cho biết cải tiến nào có tác dụng và mạnh đến đâu. Chương này tìm cách giải thích các kết quả
+đó và chỉ ra giới hạn của chúng. Chỗ nào là suy luận của nhóm mà chưa có thí nghiệm kiểm chứng thì được ghi rõ.
+
+\section{Vì sao khởi tạo thông minh đóng góp nhiều nhất}
+
+NSGA-II gốc chưa hội tụ ở 200 thế hệ: từ 200 lên 1000 thế hệ HV còn tăng 0.2 đến 0.4. Khi thuật toán dừng lúc còn
+đang tiến, điểm xuất phát quyết định phần lớn kết quả. Cải tiến I đặt vào quần thể ban đầu những hoán vị đã gần tốt:
+20\% theo láng giềng gần nhất (ít km, tức $f_2$ tốt) và 20\% theo khung giờ (ít trễ, tức $F_4$ và $f_3$ tốt). Những
+hoán vị này nằm sẵn gần hai đầu của front. Số liệu ủng hộ cách giải thích này ở ba điểm:
+\begin{itemize}
+  \item Lợi thế của I thu hẹp khi ngân sách tăng. Trên RC201-100, ``chỉ I'' hơn NSGA-II gốc $+0.403$ ở 200 thế hệ
+        nhưng chỉ còn $+0.290$ ở 1000 thế hệ. Trên case29, mức hơn mất ý nghĩa ở 1000 thế hệ ($+0.033$, $p = 0.45$).
+  \item Lợi thế lớn nhất ở bài toán lớn, nơi NSGA-II gốc xuất phát xa front nhất. Ví dụ C102-100 có $f_1$ ngẫu nhiên
+        là 65\,559, còn sau 200 thế hệ NSGA-II gốc vẫn ở mức 15\,499.
+  \item \IDP{} chỉ cần 15 thế hệ trên C102-100 để đạt HV của NSGA-II gốc ở 1000 thế hệ, nhưng cần 493 thế hệ trên
+        case29. case29 là instance nhỏ, và quần thể ngẫu nhiên ở đó vốn đã có $f_3$ khoảng 0.79.
+\end{itemize}
+Việc tinh chỉnh tỉ lệ ba nguồn không tìm được tỉ lệ nào thắng đều. Điều đó gợi ý rằng phần có tác dụng là sự có mặt
+của các hoán vị tốt ở cả hai hướng, chứ không nằm ở tỉ lệ chính xác giữa các nguồn.
+
+\section{Cấu trúc mục tiêu: front gần như hai chiều}
+\label{sec:cau-truc-muc-tieu}
+
+Lỗi (2) của bài báo ($\psi$ không có biến tải trọng) làm $f_2$ tỉ lệ thuận với tổng quãng đường. Hệ quả thấy rõ trong
+số liệu: tương quan $f_1$--$f_2$ trên front là 0.60 đến 0.98 ở 25 và 50 khách, và 0.93 trên case29. Ở những instance
+này, bài toán ba mục tiêu thực chất chỉ còn khoảng hai chiều độc lập: quãng đường (kéo theo cả $F_3$ và $f_2$) và
+mức đúng giờ (kéo theo $F_4$ và $f_3$). Ở 100 khách, tương quan $f_1$--$f_2$ gần 0 hoặc âm (C102-100: 0.10, R201-100:
+$-0.17$). Lý do không phải $f_2$ đã tách khỏi quãng đường, mà là $f_1$ bị tiền phạt đến muộn $F_4$ chi phối nên không
+còn đi theo quãng đường. Cấu trúc này có hai hệ quả cho thuật toán:
+\begin{itemize}
+  \item \textbf{SDE gặp khó trên case29.} Trong lượt tinh chỉnh, SDE kém NSGA-II gốc trên case29 ($-0.240$,
+        $p = 0.009$). Nhóm đoán nguyên nhân là SDE phạt cá thể chỉ giỏi một mục tiêu, mà trên một front gần như một
+        chiều thì các điểm đầu mút đều thuộc loại này: $f_1$ nhỏ nhất của SDE là 2425, của NSGA-II gốc là 2361. Kết
+        quả đó không lặp lại với seed 0 đến 19, nên đây chỉ là giả thuyết, chưa được kiểm chứng.
+  \item \textbf{Cách tính hài lòng quyết định số chiều của front.} Với \code{service\_start}, $f_3$ gần như luôn bằng
+        1, nên front chỉ còn $f_1$--$f_2$, mà hai mục tiêu này lại tương quan cao. Front khi đó co lại còn vài điểm.
+        Đây là lý do chính để chọn \code{arrival}, dù cách này trừ điểm xe đến sớm hai lần (qua $F_4$ và qua $f_3$).
+\end{itemize}
+Phần II đi theo hai hướng liên quan: lai ghép BCRC (Chương~\ref{ch:caitienthem}) làm $f_2$ tốt hơn nhiều trong khi
+$f_3$ kém đi; vận tốc phụ thuộc giờ (Chương~\ref{ch:vantoc}) thay đổi chính mô hình phát thải.
+
+\section{Vì sao tìm kiếm cục bộ không đáng chi phí}
+
+L cải thiện HV khi so ở cùng số thế hệ nhưng thua khi so ở cùng số lần đánh giá. Có hai lý do, cả hai đều thấy trong
+số liệu:
+\begin{itemize}
+  \item \textbf{Mỗi bước đi đều tốn một lần đánh giá đầy đủ.} Vì mã hoá là hoán vị và việc cắt tuyến chạy sau, một
+        bước 2-opt hay Or-opt có thể làm thay đổi cách cắt các tuyến phía sau. Do đó phải chấm lại cả hoán vị, không
+        tính chênh lệch cục bộ được. Với chính sách loại bước làm đổi cách cắt, 71 đến 88\% bước đi bị loại.
+  \item \textbf{Thuật toán chưa hội tụ thì thêm thế hệ rẻ hơn.} Vì NSGA-II gốc còn tăng HV mạnh khi chạy thêm thế hệ,
+        cùng số lần đánh giá đem chạy thêm thế hệ cho nhiều hơn so với đem đi tinh chỉnh cục bộ. Trong tổ hợp, L chỉ
+        thắng trên C102-25, instance nhỏ nhất và gần hội tụ nhất.
+\end{itemize}
+Kết luận này chỉ đúng cho L trong phạm vi một tuyến. Phần II thử tìm kiếm cục bộ giữa các xe
+(mục~\ref{sec:route-ls}) và gặp đúng vấn đề chi phí như vậy.
+
+\section{Vì sao xác suất thích nghi không giúp}
+
+Trong cơ chế của cải tiến A, $P_c$ và $P_m$ là hàm tuyến tính của $r/R_{\max}$. Chẩn đoán trên nhật ký tỉ lệ cho thấy:
+\begin{itemize}
+  \item Chọn lọc giải đấu ưu tiên cha mẹ hạng thấp, nên $r/R_{\max}$ trung bình chỉ khoảng 0.18 và $P_c$, $P_m$ nằm
+        sát cận dưới. Trên R201-50, $P_c$ hiệu dụng là 0.655 và $P_m$ là 0.096, so với 0.7 và 0.1 của NSGA-II gốc.
+  \item Nhánh dự phòng khi gần hết quần thể nằm ở lớp 1 không bao giờ chạy, vì tỉ lệ đó chỉ lên tới khoảng 0.28 khi
+        không có \code{polish} và 0.5 khi có.
+  \item Cơ chế tăng $P_m$ khi trì trệ gần như không kích hoạt: 0 đến 15 lần trên 200 thế hệ ở C102-25 và 0 lần ở
+        R201-50, vì lớp 1 thay đổi gần như mỗi thế hệ.
+\end{itemize}
+Những chênh lệch nhỏ này chưa tự giải thích được vì sao A làm HV giảm có ý nghĩa ở một số nơi (C102-25 ở 1000 thế
+hệ: $-0.151$, $p = 0.023$); nguyên nhân chưa được xác lập. Muốn A có tác dụng thì phải đổi tiêu chí trì trệ, ví dụ
+dùng ngưỡng cải thiện HV. Đó là thay đổi thuật toán, nằm ngoài phạm vi tinh chỉnh tham số.
+
+\section{Polish: rẻ, an toàn, nhưng chỉ thêm điểm}
+
+\code{polish} chấm lại mỗi hoán vị của quần thể cuối bằng quy hoạch động với 10 vector trọng số, rồi thêm các điểm
+không bị trội vào front. Theo cấu tạo, HV không thể giảm, và kiểm định cặp xác nhận HV tăng ở mọi seed trên Solomon.
+\code{polish} cũng giải thích vì sao front của \IDP{} nhiều điểm hơn và trải rộng hơn (DM gấp 1.2 đến 3.8 lần) nhưng
+kém đều hơn (SP cao hơn): các điểm mới tập trung quanh những hoán vị đã có, với các cách cắt tuyến khác nhau.
+
+Trên case29, \code{polish} gần như không thêm gì ($+0.004$ ở 200 thế hệ, $+0.000$ ở 1000 thế hệ). Nhóm đoán lý do là
+case29 không giới hạn đội xe và có khung giờ rộng, nên cách cắt \code{capacity\_time} đã gần tối ưu.
+Hình~\ref{fig:split-rules} ủng hộ một phần giả thuyết này: trên quần thể cuối, \code{capacity\_time} đã loại gần hết
+số phút trễ so với cách cắt chỉ theo tải, nên phần còn lại cho quy hoạch động cải thiện là nhỏ. Nhóm chưa có thí
+nghiệm riêng trên case29 để kiểm giả thuyết này.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{tv4/split_rules}
+  \caption{Số phút trễ và chi phí của ba cách cắt tuyến (\code{capacity}, \code{capacity\_time}, quy hoạch động)
+           trên quần thể cuối (C102-25, R201-50) và trên hoán vị ngẫu nhiên (C102-100); thang log}
+  \label{fig:split-rules}
+\end{figure}
+
+Về chi phí, khi dùng cùng thời gian CPU để chạy thêm thế hệ thay cho \code{polish}, kết quả ở 200 thế hệ ngang hoặc
+tốt hơn \code{polish}; còn ở ngân sách đã gần hội tụ thì \code{polish} tốt hơn (Hình~\ref{fig:polish-vs-gen}). Nhóm
+vẫn giữ P vì chi phí chỉ thêm 5\% số lần đánh giá và lợi ích ổn định qua mọi seed.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{tv4/polish_vs_extra_gens}
+  \caption{\code{polish} so với việc dùng cùng lượng CPU để chạy thêm thế hệ (10 seed)}
+  \label{fig:polish-vs-gen}
+\end{figure}
+
+\section{Vì sao cải tiến rõ nhất ở bài toán lớn}
+
+Ở 200 thế hệ, HV tăng 8 đến 37\% với 25 khách, 42 đến 100\% với 50 khách và 115 đến 300\% với 100 khách. Hai yếu tố
+cùng góp phần:
+\begin{itemize}
+  \item Không gian hoán vị tăng theo $n!$, trong khi ngân sách cố định 16\,080 lần đánh giá. NSGA-II gốc ở 100 khách
+        vì vậy còn rất xa front.
+  \item Ở 100 khách, tiền phạt $F_4$ chiếm phần lớn $f_1$, và \code{capacity\_time} dùng hết đội xe 25 xe (C102-100
+        cần 26 đến 27 xe). Một hoán vị tốt về khung giờ, như các hoán vị mà I sinh ra, khác biệt rất lớn so với hoán
+        vị ngẫu nhiên.
+\end{itemize}
+Ở 25 khách, NSGA-II gốc đã gần front sau 200 thế hệ nên phần còn lại để cải thiện nhỏ. Đây cũng là lý do ba instance
+không còn ý nghĩa ở 1000 thế hệ đều là instance nhỏ (R201-25, RC202-25) hoặc case29.
+
+\section{So sánh với bài báo nên đọc thế nào}
+
+Nhóm và bài báo giải hai mô hình khác nhau: công thức $\psi$ đã sửa, $f_3$ thang 0 đến 1, cách cắt tuyến (bài báo
+không nói), đơn vị phạt và thời điểm tính hài lòng. Vì vậy:
+\begin{itemize}
+  \item Số $f_1$ không so được trực tiếp. $f_1$ của nhóm thấp hơn khoảng 2 đến 7 lần, chủ yếu do cách cắt tuyến làm
+        tiền phạt muộn nhỏ đi nhiều.
+  \item $f_2$ so được sát nhất, vì chỉ phụ thuộc quãng đường. Ngay cả ở đây vẫn có một điểm đáng ngờ: $\min f_2$ trong
+        bài báo giảm khi thêm khách (mục~\ref{sec:loi-bai-bao}), điều không thể xảy ra với cùng hệ số phát thải.
+  \item HV không so được trực tiếp. Nhóm chỉ so mức tăng tương đối, và nhận định duy nhất rút ra được là cải tiến
+        của nhóm cùng chiều và cùng hoặc lớn hơn về độ lớn.
+\end{itemize}
+Nhóm không kết luận ``tốt hơn bài báo''. Kết luận đứng vững được là: trên mô hình đã sửa, \IDP{} hơn NSGA-II gốc có ý
+nghĩa thống kê, với chi phí thêm nhỏ.
+
+\section{Hạn chế của Phần I}
+\label{sec:han-che-1}
+
+\begin{itemize}
+  \item \textbf{Instance.} Mỗi loại và kích thước chỉ có một instance, đúng như bài báo. Kết luận chưa chắc đúng cho
+        các instance Solomon khác.
+  \item \textbf{Hội tụ.} 1000 thế hệ có lẽ vẫn chưa hội tụ hẳn ở 100 khách, vì HV vẫn tăng khi thêm thế hệ trên
+        RC201-100.
+  \item \textbf{Đa so sánh.} Các p-value chưa hiệu chỉnh đa so sánh. Các kết luận chính (I, P, tắt A, tắt L theo chi
+        phí) đứng vững vì có $p < 0.001$ hoặc lặp lại ở nhiều bảng độc lập; các kết luận về D yếu hơn.
+  \item \textbf{Tham số.} $N$, $P_c$, $P_m$ lấy theo bài báo, chưa tinh chỉnh lại. Tham số của mỗi cải tiến được
+        tinh chỉnh riêng lẻ, không tinh chỉnh lại khi ghép.
+  \item \textbf{Mô hình.} Giờ đóng cửa kho chưa được mô hình hoá, nên xe về muộn không bị phạt. Đội xe 25 xe được xử
+        lý bằng quan hệ trội có ràng buộc chứ không có hình phạt; mọi front cuối đều khả thi, nhưng ở C102-100 các
+        hoán vị ngẫu nhiên thường vượt đội xe.
+  \item \textbf{Đo thời gian.} Thời gian được đo khi 16 tiến trình chạy song song, nên chỉ cho biết độ lớn.
+\end{itemize}

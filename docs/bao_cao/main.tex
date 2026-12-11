@@ -1,0 +1,126 @@
+% !TEX program = xelatex
+% Biên dịch: xelatex -> biber -> xelatex -> xelatex
+% Quy chuẩn theo "Hướng dẫn làm báo cáo" (ĐHBK Hà Nội, 2025) và bản báo cáo Project II.
+\documentclass[a4paper,oneside]{report}
+
+% ---------- Cỡ chữ 13 pt, font Times New Roman, tiếng Việt ----------
+\usepackage[fontsize=13pt]{scrextend}
+\usepackage{fontspec}
+\setmainfont{Times New Roman}
+\usepackage[english,vietnamese]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{unicode-math}
+\setmathfont{texgyretermes-math.otf}
+
+% ---------- Lề, giãn dòng, khoảng cách đoạn ----------
+\usepackage[top=3.5cm,bottom=3cm,left=2.5cm,right=2.5cm]{geometry}
+\usepackage{setspace}
+\onehalfspacing
+\setlength{\parskip}{6pt}
+\setlength{\parindent}{0pt}
+
+% ---------- Tiêu đề phần, chương, mục ----------
+% Chương 16 pt đậm; mục 24 pt chữ hoa đậm; tiểu mục 14 pt đậm; tiểu mục con 14 pt nghiêng.
+\usepackage{titlesec}
+\titleformat{\part}[display]{\centering\bfseries\fontsize{20}{24}\selectfont}
+  {PHẦN \thepart}{12pt}{\MakeUppercase}
+\renewcommand{\thepart}{\Roman{part}}
+\titleformat{\chapter}[display]
+  {\bfseries\fontsize{16}{20}\selectfont}{\chaptertitlename\ \thechapter}{6pt}{}
+\titlespacing*{\chapter}{0pt}{0pt}{18pt}
+\titleformat{\section}{\raggedright\bfseries\fontsize{24}{28}\selectfont}{\thesection}{1em}{\MakeUppercase}
+\titleformat{\subsection}{\raggedright\bfseries\fontsize{14}{17}\selectfont}{\thesubsection}{1em}{}
+\titleformat{\subsubsection}{\raggedright\itshape\fontsize{14}{17}\selectfont}{\thesubsubsection}{1em}{}
+\setcounter{secnumdepth}{3}
+\setcounter{tocdepth}{2}
+\setlength{\emergencystretch}{2em}  % tránh tràn lề khi không có mẫu ngắt từ tiếng Việt
+
+% ---------- Bảng, hình, công thức (đánh số theo chương) ----------
+\usepackage{graphicx}
+% Hình riêng của báo cáo ở hinh/, hình kết quả lấy từ docs/figures (đường dẫn tương đối)
+\graphicspath{{hinh/}{../figures/}}
+\usepackage{array,multirow,tabularx,longtable}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{C}{>{\centering\arraybackslash}X}
+\usepackage{float}
+\renewcommand{\arraystretch}{1.3}
+\usepackage[font=normalsize,labelsep=colon,skip=6pt]{caption}
+\captionsetup[table]{position=above}
+\captionsetup[figure]{position=below}
+\numberwithin{equation}{chapter}
+\usepackage{enumitem}
+\setlist{itemsep=2pt,topsep=2pt}
+
+% ---------- Tài liệu tham khảo: kiểu IEEE, trích dẫn [1, 2] ----------
+\usepackage[autostyle=false,style=english]{csquotes}
+\usepackage[backend=biber,style=ieee,maxnames=3,minnames=1]{biblatex}
+\DeclareLanguageMapping{vietnamese}{english}
+\DefineBibliographyStrings{vietnamese}{andothers={và cộng sự}}
+\addbibresource{refs.bib}
+
+\usepackage[hidelinks]{hyperref}
+
+% Lệnh viết tắt dùng chung
+% Cho phép ngắt dòng sau dấu gạch dưới trong tên mã dài
+\newcommand{\code}[1]{\texttt{\begingroup\def\_{\textunderscore\allowbreak}#1\endgroup}}
+\newcommand{\IDP}{I+D+P}
+\newcommand{\IDPB}{I+D+P+B}
+
+\begin{document}
+
+\input{frontpage}
+
+\tableofcontents
+\listoffigures
+\listoftables
+
+\chapter*{Danh mục từ viết tắt}
+\addcontentsline{toc}{chapter}{Danh mục từ viết tắt}
+\begin{longtable}{@{}p{3.2cm}p{11.5cm}@{}}
+BCRC      & Best Cost Route Crossover, lai ghép giữ nguyên tuyến \\
+CV        & Constraint Violation, độ vi phạm ràng buộc \\
+DM        & độ trải của tập Pareto (công thức (32) của bài báo gốc) \\
+DP        & Dynamic Programming, quy hoạch động \\
+FIFO      & First In First Out, xe đi trước thì đến trước \\
+GVRP      & Green Vehicle Routing Problem, bài toán định tuyến xe xanh \\
+HV        & Hypervolume, thể tích siêu khối \\
+IGD       & Inverted Generational Distance, khoảng cách thế hệ đảo \\
+MEET      & Methodology for calculating transport Emissions and Energy consumption, mô hình phát thải theo vận tốc \\
+MOGVRPTW  & Multi-Objective Green Vehicle Routing Problem with Time Windows \\
+NSGA-II   & Non-dominated Sorting Genetic Algorithm II \\
+NSGA-III  & Non-dominated Sorting Genetic Algorithm III \\
+OBX       & Order-Based Crossover, lai ghép theo thứ tự \\
+OX        & Order Crossover, lai ghép thứ tự \\
+SC        & Set Coverage, độ phủ giữa hai tập \\
+SDE       & Shift-based Density Estimation, ước lượng mật độ dịch chuyển \\
+SP        & Spacing, độ đều của tập Pareto \\
+TDVRP     & Time-Dependent Vehicle Routing Problem, định tuyến xe có vận tốc phụ thuộc thời gian \\
+TSP       & Travelling Salesman Problem, bài toán người du lịch \\
+VRPTW     & Vehicle Routing Problem with Time Windows, định tuyến xe có khung thời gian \\
+\end{longtable}
+
+Tên các cấu hình thuật toán: I là khởi tạo thông minh, L là tìm kiếm cục bộ trong tuyến, D là ước lượng
+mật độ SDE, P là tách tuyến tối ưu bằng quy hoạch động, A là xác suất lai ghép và đột biến thích nghi,
+B là lai ghép BCRC. Ví dụ \IDPB{} là NSGA-II bật bốn cải tiến I, D, P và B.
+
+\input{chapters/ch01_gioi_thieu}
+\input{chapters/ch02_co_so_ly_thuyet}
+
+\part{Bài toán gốc và cấu hình I+D+P}
+\input{chapters/ch03_mo_hinh}
+\input{chapters/ch04_thuat_toan}
+\input{chapters/ch05_cai_dat}
+\input{chapters/ch06_thuc_nghiem}
+\input{chapters/ch07_ket_qua}
+\input{chapters/ch08_thao_luan}
+
+\part{Cải tiến thêm và mở rộng mô hình}
+\input{chapters/ch09_cai_tien_them}
+\input{chapters/ch10_van_toc}
+\input{chapters/ch11_do_ben}
+
+\input{chapters/ch12_ket_luan}
+
+\printbibliography[heading=bibintoc,title={Tài liệu tham khảo}]
+
+\end{document}

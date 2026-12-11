@@ -1,0 +1,487 @@
+\chapter{Kết quả}
+\label{ch:ketqua}
+
+Chương này trình bày kết quả theo thứ tự thực hiện: NSGA-II gốc (\ref{sec:kq-baseline}), các lựa chọn cho NSGA-II
+(\ref{sec:kq-lua-chon}), tinh chỉnh và ablation các cải tiến (\ref{sec:kq-ablation}), so sánh ở cùng chi phí
+(\ref{sec:kq-cung-chi-phi}), kết quả cuối trên 10 instance (\ref{sec:kq-cuoi}) và đặt cạnh bài báo
+(\ref{sec:kq-bai-bao}).
+
+Quy ước đọc bảng: mỗi ô là trung bình $\pm$ độ lệch chuẩn qua các seed; $\Delta$ là chênh lệch so với NSGA-II gốc
+cùng thí nghiệm; $p$ là p-value rank-sum. HV lớn là tốt, IGD nhỏ là tốt. \textbf{Số HV và IGD chỉ so được trong cùng
+một bảng.}
+
+\section{NSGA-II gốc}
+\label{sec:kq-baseline}
+
+NSGA-II gốc (OX, đột biến theo xác suất, loại cá thể trùng, cắt \code{capacity\_time}, 80 cá thể, 200 thế hệ) được
+chạy trên 10 instance $\times$ 10 seed, với mỗi cách tính hài lòng ở một thí nghiệm riêng.
+Bảng~\ref{tab:kq-baseline} là kết quả với \code{arrival}.
+
+\begin{table}[H]
+  \centering
+  \caption{NSGA-II gốc, 200 thế hệ, 10 seed, tính hài lòng tại giờ đến}
+  \label{tab:kq-baseline}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{|l|c|c|c|c|c|c|c|}
+    \hline
+    \textbf{Instance} & \textbf{HV} & \textbf{HV thế hệ} & $\boldsymbol{f_1}$ \textbf{ngẫu nhiên} & $\boldsymbol{f_2}$ \textbf{cuối} &
+    $\boldsymbol{f_3}$ \textbf{ngẫu nhiên} & \textbf{Tương quan} & \textbf{Thời gian} \\
+     & & \textbf{100 → 200} & \textbf{→ cuối} & \textbf{(kg)} & \textbf{→ cuối} & $\boldsymbol{f_1}$\textbf{--}$\boldsymbol{f_2}$ & \textbf{mỗi lần chạy} \\ \hline
+    C102-25   & 0.55 ± 0.31 & 0.23 → 0.55 & 3804 → 1349   & 167.3  & 0.56 → 0.958 & 0.90  & 2 s \\ \hline
+    R201-25   & 0.86 ± 0.19 & 0.57 → 0.86 & 5133 → 2653   & 354.6  & 0.39 → 0.818 & 0.60  & 2 s \\ \hline
+    RC202-25  & 0.87 ± 0.10 & 0.65 → 0.87 & 5334 → 2384   & 306.4  & 0.60 → 0.921 & 0.97  & 2 s \\ \hline
+    C102-50   & 0.66 ± 0.24 & 0.18 → 0.66 & 9688 → 4125   & 527.8  & 0.48 → 0.860 & 0.88  & 3.5 s \\ \hline
+    R201-50   & 0.78 ± 0.20 & 0.23 → 0.78 & 11146 → 5768  & 786.6  & 0.38 → 0.793 & 0.81  & 3.4 s \\ \hline
+    RC202-50  & 0.80 ± 0.14 & 0.42 → 0.80 & 12626 → 6286  & 893.5  & 0.60 → 0.901 & 0.98  & 3.4 s \\ \hline
+    C102-100  & 0.85 ± 0.25 & 0.27 → 0.85 & 65559 → 15499 & 1970.3 & 0.33 → 0.641 & 0.10  & 6.5 s \\ \hline
+    R201-100  & 0.91 ± 0.14 & 0.32 → 0.91 & 39287 → 13565 & 1731.8 & 0.24 → 0.644 & −0.17 & 6.4 s \\ \hline
+    RC201-100 & 0.76 ± 0.13 & 0.29 → 0.76 & 45377 → 16338 & 2152.5 & 0.26 → 0.674 & 0.54  & 6.4 s \\ \hline
+    case29    & 0.79 ± 0.21 & 0.44 → 0.79 & 2920 → 2383   & 216.7  & 0.79 → 0.883 & 0.93  & 2.4 s \\ \hline
+  \end{tabular}}
+\end{table}
+
+``Ngẫu nhiên'' là giá trị tốt nhất của quần thể ban đầu, ``cuối'' là giá trị tốt nhất trên front cuối, đều lấy trung
+bình qua 10 seed. HV ở bảng này được chuẩn hoá theo chính các lần chạy của NSGA-II gốc, nên chỉ dùng để xem độ ổn
+định, không so giữa các instance. Không lần chạy nào vượt số xe tối đa.
+
+NSGA-II gốc đạt bốn điều kiện nhóm đặt ra trước khi làm cải tiến: bộ 87 kiểm thử qua hết; HV tăng đều qua các thế hệ;
+tốt hơn hẳn lời giải ngẫu nhiên ($f_1$ nhỏ nhất giảm còn 24 đến 82\% giá trị ban đầu, $f_3$ tăng ở mọi instance); và
+ổn định (độ lệch chuẩn của $f_1$ tốt nhất chỉ 2 đến 10\% giá trị trung bình). Ba quan sát từ bảng này định hướng các
+bước sau:
+\begin{enumerate}
+  \item \textbf{200 thế hệ chưa hội tụ.} HV vẫn tăng mạnh từ thế hệ 100 đến 200 ở mọi instance. Vì vậy nhóm thêm ngân
+        sách 1000 thế hệ, và so các cải tiến ở cả cùng số lần đánh giá (mục~\ref{sec:cung-chi-phi}).
+  \item \textbf{Tương quan $f_1$--$f_2$ phụ thuộc vào phần phạt.} Ở 25 và 50 khách, $f_1$ và $f_2$ tương quan mạnh
+        (0.60 đến 0.98), đúng như lỗi (2) ở mục~\ref{sec:loi-bai-bao} dự đoán. Ở 100 khách tương quan gần 0 hoặc âm
+        (C102-100: 0.10, R201-100: $-0.17$), vì $f_1$ bị tiền phạt đến muộn $F_4$ chi phối.
+  \item \textbf{\code{service\_start} làm $f_3$ mất tác dụng.} Với \code{service\_start}, ngay cả hoán vị ngẫu nhiên
+        cũng đạt $f_3 = 1.000$ trên 7/10 instance (mọi instance 25 và 50 khách, và case29). Front chỉ còn 3.9 đến 15.6
+        điểm và HV dao động rất mạnh (độ lệch chuẩn tới 0.54). Trên case29, \code{arrival} cho $f_3$ lớn nhất 0.86
+        đến 0.90, tương quan $f_1$--$f_2$ 0.931 và DM $0.93 \pm 0.26$; \code{service\_start} cho $f_3 = 1.000$ ở mọi
+        seed, tương quan 0.764 và DM $0.27 \pm 0.18$. Đây là căn cứ để nhóm chốt \code{arrival}.
+\end{enumerate}
+
+\section{Lựa chọn thiết kế cho NSGA-II}
+\label{sec:kq-lua-chon}
+
+\subsection{Loại cá thể trùng}
+
+Không loại cá thể trùng thì một lời giải tốt được chọn lặp lại và các bản sao chiếm dần quần thể. Ở thế hệ cuối của
+seed 0 chỉ còn 18/80 hoán vị khác nhau trên C102-25, 13/80 trên case29 và 24/80 trên R201-50.
+Bảng~\ref{tab:loai-trung} so hai lựa chọn trên 3 instance $\times$ 10 seed.
+
+\begin{table}[H]
+  \centering
+  \caption{Ảnh hưởng của việc loại cá thể trùng (200 thế hệ, 10 seed)}
+  \label{tab:loai-trung}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{|l|c|c|c|c|c|}
+    \hline
+    \textbf{Instance} & \textbf{HV không loại} & \textbf{HV loại trùng} & $\boldsymbol{p}$ & \textbf{SC(loại, không)} & \textbf{SC(không, loại)} \\ \hline
+    C102-25 & 0.261 ± 0.142 & \textbf{0.720 ± 0.273} & \textbf{0.0007} & 0.900 & 0.094 \\ \hline
+    R201-50 & 0.671 ± 0.226 & 0.702 ± 0.175 & 0.71 & 0.434 & 0.376 \\ \hline
+    case29  & 0.744 ± 0.193 & 0.791 ± 0.205 & 0.65 & 0.571 & 0.293 \\ \hline
+  \end{tabular}}
+\end{table}
+
+Loại trùng tốt hơn rõ trên C102-25: HV gần gấp ba và phủ 90\% front của bản không loại. Hai instance còn lại tốt hơn
+về trung bình nhưng chưa có ý nghĩa thống kê. Không instance nào kém đi, nên nhóm bật loại trùng.
+
+\subsection{Toán tử lai ghép và đột biến}
+
+Bốn cấu hình được so trên 3 instance $\times$ 10 seed: OX hoặc OBX, kết hợp với \code{standard} (đột biến với xác
+suất $P_m$) hoặc \code{always} (đột biến mọi đứa con, đúng chữ bài báo). Bảng~\ref{tab:toan-tu} cho HV và
+Bảng~\ref{tab:toan-tu-p} cho p-value.
+
+\begin{table}[H]
+  \centering
+  \caption{HV của bốn tổ hợp toán tử (200 thế hệ, 10 seed)}
+  \label{tab:toan-tu}
+  \begin{tabular}{|l|c|c|c|c|}
+    \hline
+    \textbf{Instance} & \textbf{OX, standard} & \textbf{OX, always} & \textbf{OBX, standard} & \textbf{OBX, always} \\ \hline
+    C102-25 & \textbf{0.890 ± 0.212} & 0.607 ± 0.190 & 0.542 ± 0.169 & 0.484 ± 0.133 \\ \hline
+    R201-50 & \textbf{0.980 ± 0.148} & 0.562 ± 0.078 & 0.401 ± 0.203 & 0.369 ± 0.042 \\ \hline
+    case29  & \textbf{0.977 ± 0.152} & 0.940 ± 0.084 & 0.881 ± 0.102 & 0.841 ± 0.058 \\ \hline
+  \end{tabular}
+\end{table}
+
+\begin{table}[H]
+  \centering
+  \caption{p-value của OX, standard so với ba tổ hợp còn lại}
+  \label{tab:toan-tu-p}
+  \begin{tabular}{|l|c|c|c|}
+    \hline
+    \textbf{Instance} & \textbf{so với OX, always} & \textbf{so với OBX, standard} & \textbf{so với OBX, always} \\ \hline
+    C102-25 & 0.004  & 0.003  & 0.0007 \\ \hline
+    R201-50 & 0.0002 & 0.0003 & 0.0002 \\ \hline
+    case29  & 0.41   & 0.07   & 0.010 \\ \hline
+  \end{tabular}
+\end{table}
+
+OX với \code{standard} có HV cao nhất ở cả ba instance và hơn mọi tổ hợp khác có ý nghĩa trên C102-25 và R201-50.
+Trên R201-50, front của nó phủ 98 đến 100\% front của ba tổ hợp kia, còn chiều ngược lại là 0\%. Kết quả khớp với lý
+do ở mục~\ref{sec:nsga2-baseline}: OX giữ nguyên một đoạn liền của cha mẹ nên giữ được cụm khách đi liền nhau, còn
+đột biến mọi đứa con thì phá hỏng lời giải tốt. Đây là chỗ nhóm làm khác bài báo (bài báo dùng OBX và đột biến mọi
+cá thể).
+
+\section{Tinh chỉnh và ablation các cải tiến}
+\label{sec:kq-ablation}
+
+\subsection{Tinh chỉnh cơ chế đa dạng}
+
+Thí nghiệm \code{tune\_div} so SDE và kNN với $k = 1, 3, 5$ trên bốn instance, dùng seed 100 đến 104. Không cấu hình
+nào thắng trên cả bốn instance, và chênh lệch nằm trong độ lệch chuẩn của 5 seed. Hạng trung bình qua bốn instance
+(1 là tốt nhất): SDE $k=1$ 2.50; kNN $k=1$ 2.75; kNN $k=5$ 2.75; SDE $k=3$ 3.00; kNN $k=3$ 4.00. Nhóm chọn SDE với
+$k = 1$ vì có hạng trung bình tốt nhất và mạnh nhất ở instance lớn nhất (RC201-100: $+0.149$, $p = 0.117$). Một
+thành viên khác tinh chỉnh độc lập trên C102-25 và R201-50 cũng ra cùng kết luận.
+
+Điểm yếu: SDE $k = 1$ kém NSGA-II gốc trên case29 ($-0.240$, $p = 0.009$) ở lượt tinh chỉnh này. Kết quả đó không lặp
+lại với seed 0 đến 19: trong cả bốn bảng ablation, chỉ bật D trên case29 chỉ chênh từ $-0.025$ đến $+0.007$, với
+$p > 0.3$ (thảo luận ở mục~\ref{sec:cau-truc-muc-tieu}).
+
+\subsection{Ablation năm nhóm cải tiến}
+
+Mười hai cấu hình gồm NSGA-II gốc, chỉ bật từng nhóm (``chỉ X''), bật cả năm nhóm (``cả năm'') và tắt đúng một nhóm
+(``bỏ X''). ``Chỉ X'' cho biết X đứng riêng tốt đến đâu; ``bỏ X'' cho biết X còn đóng góp gì khi các nhóm khác đã
+bật. Bảng~\ref{tab:abl200} và~\ref{tab:abl1000} cho HV ở hai ngân sách; Hình~\ref{fig:ablation} tóm tắt dưới dạng
+bản đồ nhiệt.
+
+\begin{table}[H]
+  \centering
+  \caption{Ablation ở 200 thế hệ (20 seed): HV và p so với NSGA-II gốc}
+  \label{tab:abl200}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{|l|c|c|c|c|}
+    \hline
+    \textbf{Cấu hình} & \textbf{C102-25} & \textbf{R201-50} & \textbf{RC201-100} & \textbf{case29} \\ \hline
+    NSGA-II gốc & 0.954 & 0.715 & 0.448 & 0.668 \\ \hline
+    chỉ I & \textbf{1.191} ($p < 0.001$) & \textbf{0.932} ($p < 0.001$) & \textbf{0.851} ($p < 0.001$) & \textbf{0.832} ($p < 0.001$) \\ \hline
+    chỉ L & 0.976 ($p$ 0.607) & \textbf{0.787} ($p$ 0.007) & \textbf{0.590} ($p < 0.001$) & \textbf{0.805} ($p < 0.001$) \\ \hline
+    chỉ D & 1.009 ($p$ 0.194) & 0.734 ($p$ 0.344) & 0.465 ($p$ 0.245) & 0.653 ($p$ 0.417) \\ \hline
+    chỉ P & 1.020 ($p$ 0.137) & \textbf{0.763} ($p$ 0.035) & \textbf{0.524} ($p < 0.001$) & 0.672 ($p$ 0.695) \\ \hline
+    chỉ A & 0.976 ($p$ 0.646) & 0.709 ($p$ 0.417) & 0.456 ($p$ 0.745) & 0.676 ($p$ 1.000) \\ \hline
+    cả năm & 1.245 & 1.053 & 1.029 & 0.858 \\ \hline
+    bỏ I & 1.047 & 0.875 & 0.654 & 0.752 \\ \hline
+    bỏ L & 1.221 & 0.957 & 0.949 & 0.811 \\ \hline
+    bỏ D & 1.242 & 1.042 & 1.044 & 0.850 \\ \hline
+    bỏ P & 1.210 & 1.023 & 0.972 & 0.857 \\ \hline
+    bỏ A & \textbf{1.248} & \textbf{1.061} & \textbf{1.048} & \textbf{0.865} \\ \hline
+  \end{tabular}}
+\end{table}
+
+Mọi tổ hợp ``cả năm'' và ``bỏ X'' đều hơn NSGA-II gốc có ý nghĩa ($p \le 0.013$).
+
+\begin{table}[H]
+  \centering
+  \caption{Ablation ở 1000 thế hệ (10 seed), các dòng chính}
+  \label{tab:abl1000}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{|l|c|c|c|c|}
+    \hline
+    \textbf{Cấu hình} & \textbf{C102-25} & \textbf{R201-50} & \textbf{RC201-100} & \textbf{case29} \\ \hline
+    NSGA-II gốc & 1.024 & 0.925 & 0.746 & 0.762 \\ \hline
+    chỉ I & \textbf{1.113} ($p$ 0.016) & \textbf{1.029} ($p$ 0.001) & \textbf{1.036} ($p < 0.001$) & 0.794 ($p$ 0.450) \\ \hline
+    chỉ L & 1.056 ($p$ 0.406) & 0.932 ($p$ 0.940) & 0.791 ($p$ 0.131) & 0.824 ($p$ 0.131) \\ \hline
+    chỉ D & 1.044 ($p$ 0.762) & 0.912 ($p$ 0.545) & \textbf{0.801} ($p$ 0.049) & 0.769 ($p$ 0.940) \\ \hline
+    chỉ P & 1.097 ($p$ 0.096) & 0.957 ($p$ 0.226) & 0.770 ($p$ 0.326) & 0.762 ($p$ 0.940) \\ \hline
+    chỉ A & \textbf{0.873} ($p$ 0.023) & 0.910 ($p$ 0.597) & 0.797 ($p$ 0.070) & 0.769 ($p$ 0.880) \\ \hline
+    bỏ A & \textbf{1.183} & \textbf{1.093} & \textbf{1.087} & \textbf{0.874} ($p$ 0.034) \\ \hline
+    bỏ L & \textbf{1.170} & \textbf{1.029} & \textbf{1.064} & 0.770 ($p$ 0.880) \\ \hline
+  \end{tabular}}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{final/f10_ablation_heatmap}
+  \caption{$\Delta HV$ so với NSGA-II gốc của 11 cấu hình ablation ở hai ngân sách; dấu * là $p < 0.05$}
+  \label{fig:ablation}
+\end{figure}
+
+Đóng góp của từng nhóm:
+\begin{itemize}
+  \item \textbf{I (khởi tạo thông minh)} là cải tiến mạnh nhất và không tốn thêm lần đánh giá nào. Đứng riêng, nó hơn
+        NSGA-II gốc có ý nghĩa trên 4/4 instance ở 200 thế hệ và 3/4 ở 1000 thế hệ. Bỏ I khỏi tổ hợp làm HV giảm
+        mạnh nhất: trên RC201-100 ở 200 thế hệ, ``cả năm'' hơn NSGA-II gốc $+0.581$ còn ``bỏ I'' chỉ $+0.205$.
+  \item \textbf{L (tìm kiếm cục bộ)} có ý nghĩa ở 200 thế hệ trên R201-50, RC201-100 và case29, nhưng mất ý nghĩa ở cả
+        bốn instance khi chạy 1000 thế hệ. Nghĩa là L chủ yếu giúp hội tụ sớm, trong khi tốn 3.5 đến 7.8 lần số lần
+        đánh giá. Mục~\ref{sec:kq-cung-chi-phi} so L ở cùng chi phí.
+  \item \textbf{D (đa dạng)} đứng riêng chỉ có ý nghĩa trên RC201-100 ở 1000 thế hệ ($+0.055$, $p = 0.049$). Trong tổ
+        hợp, bỏ D làm HV chênh trong khoảng $\pm 0.015$ trên Solomon.
+  \item \textbf{P (\code{polish})} đứng riêng có ý nghĩa theo rank-sum trên R201-50 và RC201-100 ở 200 thế hệ. Về IGD,
+        P cải thiện rõ nhất trên C102-25 ($-0.228$ ở 200 thế hệ, $-0.184$ ở 1000 thế hệ), tức \code{polish} lấp các
+        khoảng trống trên front.
+  \item \textbf{A ($P_c$, $P_m$ thích nghi)} không giúp ở 200 thế hệ và gây hại ở 1000 thế hệ trên C102-25 ($-0.151$,
+        $p = 0.023$). Tổ hợp ``bỏ A'' có HV cao nhất trên 4/4 instance ở 200 thế hệ và 3/4 ở 1000 thế hệ. So ``cả năm''
+        với ``bỏ A'', tắt A chưa bao giờ làm HV giảm quá 0.003.
+\end{itemize}
+
+\subsection{Kiểm định cặp cho polish}
+
+Với \code{polish}, quần thể trước bước \code{polish} giống hệt bản không \code{polish} cùng seed, nên nhóm dùng
+signed-rank theo cặp seed (Bảng~\ref{tab:polish-cap}).
+
+\begin{table}[H]
+  \centering
+  \caption{$\Delta HV$ của \code{polish} so với NSGA-II gốc (số seed tăng / tổng số seed, p signed-rank)}
+  \label{tab:polish-cap}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{|l|c|c|c|c|}
+    \hline
+    \textbf{Thí nghiệm} & \textbf{C102-25} & \textbf{R201-50} & \textbf{RC201-100} & \textbf{case29} \\ \hline
+    200 thế hệ  & +0.065 (20/20, $p < 0.001$) & +0.048 (20/20, $p < 0.001$) & +0.076 (20/20, $p < 0.001$) & +0.004 (15/20, $p$ 0.001) \\ \hline
+    1000 thế hệ & +0.073 (10/10, $p$ 0.002) & +0.032 (10/10, $p$ 0.002) & +0.024 (10/10, $p$ 0.002) & +0.000 (2/10, $p$ 0.500) \\ \hline
+  \end{tabular}}
+\end{table}
+
+\code{polish} tăng HV ở mọi seed trên ba instance Solomon và gần như không thêm gì trên case29. Lưu ý rằng
+\code{polish} chỉ thêm điểm vào front, nên theo cấu tạo HV không thể giảm. Kiểm định này chỉ xác nhận mức tăng là
+thật và có ở mọi seed; nó không trả lời câu hỏi \code{polish} có đáng chi phí hay không.
+
+\section{So sánh ở cùng chi phí và chế độ quy hoạch động ở mọi lần chấm}
+\label{sec:kq-cung-chi-phi}
+
+\subsection{Tìm kiếm cục bộ ở cùng số lần đánh giá}
+
+Thí nghiệm \code{eqcost} so các cặp có số lần đánh giá gần bằng nhau (Bảng~\ref{tab:eqcost}).
+
+\begin{table}[H]
+  \centering
+  \caption{$\Delta HV$ ở cùng số lần đánh giá (p rank-sum)}
+  \label{tab:eqcost}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{|l|c|c|c|c|}
+    \hline
+    \textbf{Cặp so sánh} & \textbf{C102-25} & \textbf{R201-50} & \textbf{RC201-100} & \textbf{case29} \\ \hline
+    L 200 thế hệ $-$ NSGA-II gốc 1000 thế hệ & $-0.164$ ($p$ 0.004) & $-0.240$ ($p < 0.001$) & $-0.246$ ($p < 0.001$) & $-0.171$ ($p$ 0.001) \\ \hline
+    I+L+D+P 200 thế hệ $-$ \IDP{} 1000 thế hệ & \textbf{+0.027} ($p$ 0.002) & $-0.067$ ($p$ 0.010) & $-0.070$ ($p$ 0.008) & $-0.090$ ($p$ 0.019) \\ \hline
+  \end{tabular}}
+\end{table}
+
+L đứng riêng thua việc dùng cùng số lần đánh giá để chạy NSGA-II gốc thêm thế hệ, trên cả bốn instance. Trong tổ hợp,
+thêm L chỉ thắng trên C102-25, instance nhỏ nhất, và thua có ý nghĩa ở ba instance còn lại. Trên RC201-100, cấu hình
+có L còn dùng nhiều lần đánh giá hơn (111 so với 81 nghìn) mà vẫn thua. Bảng này cũng cho thấy NSGA-II gốc được lợi
+rất nhiều khi chạy thêm thế hệ (từ 200 lên 1000 thế hệ HV tăng $+0.2$ đến $+0.4$), xác nhận lại rằng 200 thế hệ chưa
+hội tụ.
+
+\subsection{Quy hoạch động ở mọi lần chấm so với polish}
+
+Thí nghiệm \code{every\_eval\_rc201} chạy trên RC201-100, 200 thế hệ, 20 seed (Bảng~\ref{tab:every-eval}).
+
+\begin{table}[H]
+  \centering
+  \caption{Hai chế độ của cải tiến P trên RC201-100}
+  \label{tab:every-eval}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{|l|c|c|c|c|c|}
+    \hline
+    \textbf{Cấu hình} & \textbf{HV} & \textbf{IGD} & \textbf{Lần đánh giá} & \textbf{Thời gian TB (s)} & \textbf{Số điểm front} \\ \hline
+    NSGA-II gốc & 0.738 ± 0.078 & 0.216 ± 0.028 & 16\,080 & 30 & 22.4 \\ \hline
+    \code{polish} & \textbf{0.873 ± 0.079} & \textbf{0.176 ± 0.028} & 16\,880 & 62 & 64.9 \\ \hline
+    \code{every\_eval} & \textbf{0.934 ± 0.095} & \textbf{0.180 ± 0.029} & 16\,080 & 582 & 49.1 \\ \hline
+  \end{tabular}}
+\end{table}
+
+Cả hai chế độ đều hơn NSGA-II gốc có ý nghĩa ($p < 0.001$). Giữa hai chế độ, \code{every\_eval} hơn \code{polish}
+$+0.061$ HV ($p = 0.055$) và kém hơn 0.004 IGD ($p = 0.83$), tức chưa phân biệt được, trong khi tốn khoảng 9 lần thời
+gian của \code{polish} và 19 lần của NSGA-II gốc. Nhóm chọn \code{polish}.
+
+\subsection{Cấu hình cuối của Phần I}
+
+Từ các mục trên, cấu hình cuối của Phần I là \textbf{\IDP{}}, tắt A và L. Cấu hình này tốn khoảng 1.05 lần số lần
+đánh giá của NSGA-II gốc. Nếu so ở cùng số thế hệ như cách bài báo so thì I+L+D+P mạnh nhất, nhưng nó tốn 3.4 đến 7.7
+lần số lần đánh giá, nên nhóm chỉ báo nó để tham khảo.
+
+\section{Kết quả cuối trên 10 instance}
+\label{sec:kq-cuoi}
+
+Thí nghiệm \code{final\_g200} và \code{final\_g1000} so NSGA-II gốc với \IDP{} trên đủ 10 instance. Chương
+\ref{ch:caitienthem} chạy thêm cấu hình \IDPB{} vào cùng hai thí nghiệm này và chuẩn hoá lại, nên số HV ở đó hơi khác
+bảng dưới, nhưng kết luận về \IDP{} so với NSGA-II gốc không đổi.
+
+\subsection{Hypervolume}
+
+\begin{table}[H]
+  \centering
+  \caption{HV trên 10 instance (Phần I). Ô đậm: hơn NSGA-II gốc cùng ngân sách có ý nghĩa; ô đậm không ghi p có $p < 0.001$}
+  \label{tab:hv-cuoi}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{|l|c|c|c|c|c|}
+    \hline
+    \textbf{Instance} & \textbf{NSGA-II gốc (200)} & \textbf{\IDP{} (200)} & \textbf{I+L+D+P (200)} & \textbf{NSGA-II gốc (1000)} & \textbf{\IDP{} (1000)} \\ \hline
+    C102-25   & 0.865 ± 0.164 & \textbf{1.183 ± 0.039} & \textbf{1.227 ± 0.012} & 0.995 ± 0.125 & \textbf{1.111 ± 0.041} ($p$ 0.002) \\ \hline
+    R201-25   & 0.880 ± 0.080 & \textbf{0.980 ± 0.062} & \textbf{1.010 ± 0.051} & 0.914 ± 0.034 & 0.945 ± 0.058 ($p$ 0.174) \\ \hline
+    RC202-25  & 0.911 ± 0.051 & \textbf{0.983 ± 0.034} & \textbf{1.039 ± 0.049} & 0.966 ± 0.049 & 0.988 ± 0.036 ($p$ 0.257) \\ \hline
+    C102-50   & 0.552 ± 0.079 & \textbf{1.108 ± 0.065} & \textbf{1.085 ± 0.072} & 0.782 ± 0.112 & \textbf{1.164 ± 0.069} \\ \hline
+    R201-50   & 0.653 ± 0.078 & \textbf{0.929 ± 0.060} & \textbf{1.060 ± 0.050} & 0.972 ± 0.084 & \textbf{1.086 ± 0.057} ($p$ 0.002) \\ \hline
+    RC202-50  & 0.699 ± 0.061 & \textbf{1.013 ± 0.049} & \textbf{1.071 ± 0.052} & 0.767 ± 0.070 & \textbf{0.991 ± 0.092} \\ \hline
+    C102-100  & 0.282 ± 0.050 & \textbf{1.129 ± 0.042} & \textbf{1.145 ± 0.041} & 0.514 ± 0.080 & \textbf{1.172 ± 0.061} \\ \hline
+    R201-100  & 0.377 ± 0.041 & \textbf{0.809 ± 0.065} & \textbf{0.934 ± 0.059} & 0.666 ± 0.072 & \textbf{0.899 ± 0.072} \\ \hline
+    RC201-100 & 0.389 ± 0.042 & \textbf{0.858 ± 0.047} & \textbf{0.968 ± 0.035} & 0.797 ± 0.079 & \textbf{1.112 ± 0.061} \\ \hline
+    case29    & 0.725 ± 0.108 & \textbf{0.910 ± 0.071} & \textbf{0.991 ± 0.076} & 0.771 ± 0.134 & 0.817 ± 0.091 ($p$ 0.326) \\ \hline
+  \end{tabular}}
+\end{table}
+
+Hai nhóm cột 200 và 1000 thế hệ thuộc hai thí nghiệm khác nhau, không so ngang. Kết luận chính:
+\begin{itemize}
+  \item \textbf{\IDP{} hơn NSGA-II gốc có ý nghĩa trên 10/10 instance ở 200 thế hệ} ($p < 0.001$ cả HV lẫn IGD)
+        \textbf{và 7/10 ở 1000 thế hệ}. Ba instance còn lại (R201-25, RC202-25, case29) là nơi NSGA-II gốc chạy lâu
+        cũng gần hội tụ; \IDP{} vẫn có HV cao hơn ở cả ba, và IGD tốt hơn có ý nghĩa trên R201-25 ($p = 0.019$) và
+        case29 ($p = 0.023$).
+  \item \textbf{Bài toán càng lớn, cải tiến càng rõ.} Ở 200 thế hệ HV tăng 8 đến 37\% với 25 khách, 42 đến 100\% với
+        50 khách và 115 đến 300\% với 100 khách. Để đạt HV mà NSGA-II gốc đạt sau 1000 thế hệ, \IDP{} chỉ cần từ 15
+        thế hệ (C102-100) đến 493 thế hệ (case29) (Hình~\ref{fig:hoi-tu-idp}).
+  \item Mọi lời giải trên front của mọi lần chạy đều không vượt đội xe.
+\end{itemize}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{final/f09_hv_box}
+  \caption{Phân bố HV qua 20 seed ở 200 thế hệ của NSGA-II gốc, \IDP{} và I+L+D+P}
+  \label{fig:hv-box-idp}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{final/f08_convergence}
+  \caption{HV trung bình 10 seed theo thế hệ (1000 thế hệ), NSGA-II gốc và \IDP{}}
+  \label{fig:hoi-tu-idp}
+\end{figure}
+
+\subsection{IGD, độ trải và độ đều}
+
+IGD cho cùng kết luận với HV. Ở 200 thế hệ, \IDP{} giảm IGD có ý nghĩa trên 10/10 instance, từ $-0.022$ (RC202-25)
+đến $-0.651$ (C102-100). Ở 1000 thế hệ có ý nghĩa trên 9/10 instance; ngoại lệ duy nhất là RC202-25 ($-0.001$,
+$p = 0.650$). Bảng~\ref{tab:sp-dm} cho độ đều và độ trải của front ở 1000 thế hệ.
+
+\begin{table}[H]
+  \centering
+  \caption{Độ đều SP, độ trải DM và số điểm front (1000 thế hệ)}
+  \label{tab:sp-dm}
+  \begin{tabular}{|l|c|c|c|c|c|c|}
+    \hline
+    \textbf{Instance} & \multicolumn{2}{c|}{\textbf{SP}} & \multicolumn{2}{c|}{\textbf{DM}} & \multicolumn{2}{c|}{\textbf{Số điểm}} \\ \cline{2-7}
+     & \textbf{gốc} & \textbf{\IDP{}} & \textbf{gốc} & \textbf{\IDP{}} & \textbf{gốc} & \textbf{\IDP{}} \\ \hline
+    C102-25   & 0.022 & 0.030 & 0.424 & 1.272 & 27.6 & 48.2 \\ \hline
+    R201-25   & 0.014 & 0.034 & 0.850 & 1.339 & 58.4 & 72.3 \\ \hline
+    RC202-25  & 0.010 & 0.009 & 0.724 & 0.898 & 75.1 & 77.6 \\ \hline
+    C102-50   & 0.013 & 0.024 & 0.320 & 0.957 & 22.0 & 28.2 \\ \hline
+    R201-50   & 0.010 & 0.026 & 0.578 & 1.077 & 47.8 & 71.4 \\ \hline
+    RC202-50  & 0.006 & 0.016 & 0.609 & 1.021 & 71.4 & 92.2 \\ \hline
+    C102-100  & 0.009 & 0.021 & 0.294 & 1.119 & 29.1 & 52.2 \\ \hline
+    R201-100  & 0.008 & 0.023 & 0.383 & 1.049 & 39.2 & 94.5 \\ \hline
+    RC201-100 & 0.005 & 0.028 & 0.360 & 1.009 & 45.8 & 91.7 \\ \hline
+    case29    & 0.068 & 0.068 & 0.739 & 0.884 & 15.8 & 23.8 \\ \hline
+  \end{tabular}
+\end{table}
+
+Front của \IDP{} trải rộng hơn hẳn (DM gấp 1.2 đến 3.8 lần) và có nhiều điểm hơn. Đổi lại, SP thường cao hơn, tức
+khoảng cách giữa các điểm kém đều hơn. Đây là tác dụng của \code{polish}: chấm lại mỗi hoán vị với 10 vector trọng số
+khác nhau nên thêm điểm ở nhiều vùng của front, kể cả vùng xa.
+
+\subsection{Chi phí tính toán}
+
+\begin{table}[H]
+  \centering
+  \caption{Số lần đánh giá và thời gian chạy trung bình}
+  \label{tab:chi-phi-cuoi}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{|l|c|c|c|}
+    \hline
+    \textbf{Instance} & \textbf{Lần đánh giá: gốc / \IDP{} / I+L+D+P (200)} & \textbf{Thời gian (s), cùng thứ tự (200)} & \textbf{Thời gian (s): gốc / \IDP{} (1000)} \\ \hline
+    C102-25   & 16\,080 / 16\,880 / 54\,074  & 6 / 8 / 20    & 27 / 28 \\ \hline
+    R201-25   & 16\,080 / 16\,880 / 52\,846  & 6 / 8 / 20    & 26 / 29 \\ \hline
+    RC202-25  & 16\,080 / 16\,880 / 49\,094  & 5 / 7 / 19    & 25 / 28 \\ \hline
+    C102-50   & 16\,080 / 16\,880 / 91\,259  & 10 / 19 / 58  & 47 / 53 \\ \hline
+    R201-50   & 16\,080 / 16\,880 / 81\,234  & 10 / 20 / 54  & 44 / 52 \\ \hline
+    RC202-50  & 16\,080 / 16\,880 / 77\,600  & 10 / 18 / 50  & 43 / 50 \\ \hline
+    C102-100  & 16\,080 / 16\,880 / 120\,546 & 18 / 38 / 188 & 90 / 105 \\ \hline
+    R201-100  & 16\,080 / 16\,880 / 105\,340 & 18 / 42 / 147 & 85 / 108 \\ \hline
+    RC201-100 & 16\,080 / 16\,880 / 111\,531 & 18 / 39 / 136 & 86 / 104 \\ \hline
+    case29    & 16\,080 / 16\,880 / 84\,279  & 7 / 8 / 34    & 33 / 33 \\ \hline
+  \end{tabular}}
+\end{table}
+
+\IDP{} tốn thêm 800 lần đánh giá (5\%). Vì mỗi lần là một lần quy hoạch động, thời gian tăng 1.1 đến 2.3 lần ở 200
+thế hệ và 1.0 đến 1.3 lần ở 1000 thế hệ. I+L+D+P tốn 3 đến 7.5 lần số lần đánh giá và 3 đến 10 lần thời gian.
+
+\section{Đặt cạnh bài báo}
+\label{sec:kq-bai-bao}
+
+Hai bên chuẩn hoá HV khác nhau, và bài báo không ghi cách chuẩn hoá của họ. Vì vậy nhóm không so số HV trực tiếp mà
+chỉ so mức tăng mỗi bên đạt được so với NSGA-II của chính mình (Bảng~\ref{tab:bai-bao-hv-idp},
+Hình~\ref{fig:bai-bao-idp}).
+
+\begin{table}[H]
+  \centering
+  \caption{Mức tăng HV so với NSGA-II của chính mỗi bên (Phần I)}
+  \label{tab:bai-bao-hv-idp}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{|l|c|c|c|c|c|c|}
+    \hline
+    \textbf{Instance} & \textbf{Bài báo: NSGA-II → INSGA-III} & \textbf{Tăng} & \textbf{Nhóm, 200 thế hệ: gốc → \IDP{}} & \textbf{Tăng} & \textbf{Nhóm, 1000 thế hệ} & \textbf{Tăng} \\ \hline
+    C102-25   & 0.845 → 0.861 & +1.9\%  & 0.865 → 1.183 & +36.7\%  & 0.995 → 1.111 & +11.7\% \\ \hline
+    R201-25   & 0.720 → 0.849 & +17.9\% & 0.880 → 0.980 & +11.4\%  & 0.914 → 0.945 & +3.5\% \\ \hline
+    RC202-25  & 0.731 → 0.818 & +11.9\% & 0.911 → 0.983 & +7.9\%   & 0.966 → 0.988 & +2.2\% \\ \hline
+    C102-50   & 0.737 → 0.858 & +16.4\% & 0.552 → 1.108 & +100.5\% & 0.782 → 1.164 & +48.8\% \\ \hline
+    R201-50   & 0.760 → 0.830 & +9.3\%  & 0.653 → 0.929 & +42.3\%  & 0.972 → 1.086 & +11.8\% \\ \hline
+    RC202-50  & 0.755 → 0.811 & +7.4\%  & 0.699 → 1.013 & +44.8\%  & 0.767 → 0.991 & +29.2\% \\ \hline
+    C102-100  & 0.779 → 0.829 & +6.4\%  & 0.282 → 1.129 & +299.7\% & 0.514 → 1.172 & +127.8\% \\ \hline
+    R201-100  & 0.530 → 0.753 & +41.9\% & 0.377 → 0.809 & +114.6\% & 0.666 → 0.899 & +35.0\% \\ \hline
+    RC201-100 & 0.692 → 0.803 & +16.1\% & 0.389 → 0.858 & +120.5\% & 0.797 → 1.112 & +39.5\% \\ \hline
+    case29    & 0.604 → 0.805 & +33.3\% & 0.725 → 0.910 & +25.5\%  & 0.771 → 0.817 & +6.0\% \\ \hline
+  \end{tabular}}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{final/f11_paper_vs_ours}
+  \caption{Mức tăng HV của bài báo (INSGA-III so với NSGA-II) và của nhóm (\IDP{} so với NSGA-II gốc)}
+  \label{fig:bai-bao-idp}
+\end{figure}
+
+Ở 200 thế hệ (cùng ngân sách với bài báo), mức tăng của nhóm lớn hơn của bài báo trên 7/10 instance. Ba instance nhỏ
+hơn là R201-25, RC202-25 và case29, nơi NSGA-II gốc của nhóm vốn đã tốt. Phần trăm tăng phụ thuộc cách chuẩn hoá, nên
+chỉ dùng để nói ``cùng chiều, cùng độ lớn hoặc lớn hơn'', không dùng để xếp hạng chính xác.
+
+\textbf{Giá trị mục tiêu.} Bảng~\ref{tab:bai-bao-muc-tieu-idp} ghi giá trị tốt nhất / trung bình qua các lần chạy,
+theo mô hình đã sửa của nhóm. Bài báo không nói rõ cột min và avg của họ tính thế nào, nên đây là cách hiểu của nhóm.
+
+\begin{table}[H]
+  \centering
+  \caption{Giá trị mục tiêu (tốt nhất / trung bình) của INSGA-III trong bài báo và của \IDP{} ở 1000 thế hệ}
+  \label{tab:bai-bao-muc-tieu-idp}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{|l|c|c|c|c|c|c|}
+    \hline
+    \textbf{Instance} & $\boldsymbol{f_1}$ \textbf{bài báo} & $\boldsymbol{f_1}$ \textbf{\IDP{}} & $\boldsymbol{f_2}$ \textbf{bài báo} & $\boldsymbol{f_2}$ \textbf{\IDP{}} & $\boldsymbol{f_3}$ \textbf{bài báo} & $\boldsymbol{f_3}$ \textbf{\IDP{}} \\ \hline
+    C102-25   & 2205 / 2456   & 1150 / 1168 & 257.5 / 306.0   & 112.3 / 114.9  & 0.997 / 0.915 & 0.992 / 0.992 \\ \hline
+    R201-25   & 8072 / 8451   & 2413 / 2488 & 660.6 / 683.5   & 269.3 / 299.7  & 0.844 / 0.820 & 0.904 / 0.887 \\ \hline
+    RC202-25  & 6768 / 7265   & 2003 / 2235 & 458.0 / 490.6   & 217.4 / 256.7  & 0.947 / 0.907 & 0.990 / 0.938 \\ \hline
+    C102-50   & 12025 / 13495 & 1956 / 2211 & 175.8 / 204.1   & 214.8 / 238.2  & 0.926 / 0.900 & 0.996 / 0.987 \\ \hline
+    R201-50   & 15491 / 16389 & 4276 / 4519 & 486.9 / 512.4   & 575.9 / 615.9  & 0.865 / 0.839 & 0.954 / 0.922 \\ \hline
+    RC202-50  & 15882 / 16004 & 3968 / 4278 & 503.6 / 529.6   & 404.6 / 516.2  & 0.909 / 0.885 & 0.960 / 0.939 \\ \hline
+    C102-100  & 34458 / 54962 & 5038 / 5826 & 552.4 / 581.0   & 586.5 / 634.9  & 0.912 / 0.906 & 0.973 / 0.949 \\ \hline
+    R201-100  & 33544 / 41019 & 8231 / 9099 & 991.4 / 1084.7  & 895.4 / 1126.6 & 0.865 / 0.832 & 0.885 / 0.851 \\ \hline
+    RC201-100 & 47715 / 50715 & 9157 / 9758 & 1070.1 / 1296.8 & 1105.8 / 1225.8 & 0.855 / 0.827 & 0.889 / 0.850 \\ \hline
+    case29    & 2262 / 2448   & 2224 / 2275 & 140.7 / 160.4   & 197.3 / 200.9  & 1.000 / 0.944 & 0.931 / 0.890 \\ \hline
+  \end{tabular}}
+\end{table}
+
+Nhóm chỉ đặt các con số này cạnh nhau và không kết luận ``tốt hơn bài báo'', vì hai mô hình khác nhau ở nhiều chỗ:
+\begin{itemize}
+  \item \textbf{$f_1$ nhỏ nhất của nhóm thấp hơn INSGA-III khoảng 2 đến 7 lần trên Solomon.} Phần lớn $f_1$ là tiền
+        phạt đến muộn $F_4$. Cách cắt \code{capacity\_time} mở thêm xe khi xe sắp đến khách sau giờ muộn nhất, nên lời
+        giải ít bị phạt muộn hơn nhiều. Bài báo không nói cách cắt tuyến; nếu họ chỉ cắt khi xe đầy thì tiền phạt sẽ
+        rất lớn (với cách đó, hoán vị ngẫu nhiên của C102-25 có $f_1$ khoảng 25\,000). Đơn vị phạt (chia 60 để đổi
+        phút sang giờ) cũng có thể khác.
+  \item \textbf{$f_2$ là mục tiêu so được sát nhất trên Solomon}, vì $f_2$ chỉ phụ thuộc quãng đường. Nhóm thấp hơn
+        INSGA-III ở mọi instance 25 khách; ở 50 và 100 khách thì thấp hơn hoặc ngang, trừ C102-50 và R201-50 (cao hơn
+        khoảng 20\%).
+  \item \textbf{case29:} $f_1$ nhỏ nhất của nhóm (2224) ngang INSGA-III (2262). $f_2$ nhỏ nhất của nhóm (197.3) cao hơn
+        140.65 của bài báo; đây là chỗ bài báo tự mâu thuẫn về hệ số phát thải (mục~\ref{sec:loi-bai-bao}). $f_3$ lớn
+        nhất của nhóm là 0.931 so với 1.000 của bài báo, vì nhóm tính hài lòng tại giờ đến nên xe đến sớm cũng bị trừ
+        điểm.
+  \item \textbf{$f_3$ trên Solomon} của nhóm ngang hoặc cao hơn INSGA-III ở mọi instance khi chạy 1000 thế hệ. Ở 200
+        thế hệ thì thấp hơn một chút trên R201-100 và RC201-100.
+\end{itemize}

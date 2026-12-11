@@ -1,0 +1,139 @@
+\chapter{Thiết kế thực nghiệm}
+\label{ch:thucnghiem}
+
+Thuật toán tiến hoá có yếu tố ngẫu nhiên, nên một lần chạy không nói lên điều gì. Chương này mô tả cách nhóm thiết
+kế thí nghiệm để mọi kết luận ở Chương~\ref{ch:ketqua} dựa trên nhiều seed, cùng bộ seed giữa các cấu hình, có kiểm
+định thống kê, và so ở cùng chi phí tính toán khi cần.
+
+\section{Instance và mô hình}
+
+Thí nghiệm dùng đúng 10 instance đã mô tả ở mục~\ref{sec:du-lieu}: chín instance Solomon theo bài báo (C102, R201,
+RC202 ở 25 và 50 khách; C102, R201, RC201 ở 100 khách) và case thực tế 29 khách. Nhóm không tự thêm hay bớt instance.
+
+Mọi thí nghiệm chính dùng mô hình đã sửa ở Chương~\ref{ch:mohinh}: tính hài lòng tại giờ đến (\code{arrival}), cắt
+tuyến \code{capacity\_time}, tham số chi phí và khí thải theo Table~2 của bài báo. Thí nghiệm với
+\code{service\_start} chỉ chạy một lần như phân tích độ nhạy và được lưu riêng.
+
+\section{Tham số thuật toán}
+
+\begin{table}[H]
+  \centering
+  \caption{Tham số thuật toán}
+  \label{tab:tham-so-thuat-toan}
+  \begin{tabularx}{\textwidth}{|l|Y|l|}
+    \hline
+    \textbf{Tham số} & \textbf{Giá trị} & \textbf{Nguồn} \\ \hline
+    Kích thước quần thể $N$ & 80 & bài báo \\ \hline
+    Xác suất lai ghép $P_c$ & 0.7 & bài báo \\ \hline
+    Xác suất đột biến $P_m$ & 0.1 (Solomon), 0.2 (case29) & bài báo \\ \hline
+    Số thế hệ & 200 (bằng bài báo) hoặc 1000 & mục~\ref{sec:ngan-sach} \\ \hline
+    Lai ghép, đột biến & OX; đột biến với xác suất $P_m$, đảo đoạn hoặc hoán đổi 50/50 & mục~\ref{sec:kq-lua-chon} \\ \hline
+    Loại cá thể trùng & bật & mục~\ref{sec:kq-lua-chon} \\ \hline
+    Tham số cải tiến & I: tỉ lệ 20/20/60; D: SDE, $k = 1$, tắt archive; P: $K = 10$ & mục~\ref{sec:kq-ablation} \\ \hline
+  \end{tabularx}
+\end{table}
+
+$N$, $P_c$, $P_m$ lấy theo bài báo và không tinh chỉnh lại. Đây là một hạn chế, ghi ở mục~\ref{sec:han-che-1}.
+
+\section{Ngân sách, seed và cách đo chi phí}
+\label{sec:ngan-sach}
+
+Nhóm dùng hai ngân sách, mỗi ngân sách là một thí nghiệm riêng (Bảng~\ref{tab:ngan-sach}).
+
+\begin{table}[H]
+  \centering
+  \caption{Hai ngân sách tính toán}
+  \label{tab:ngan-sach}
+  \begin{tabularx}{\textwidth}{|l|l|Y|}
+    \hline
+    \textbf{Ngân sách} & \textbf{Seed} & \textbf{Lý do} \\ \hline
+    200 thế hệ & 0 đến 19 & bằng ngân sách bài báo. Ở mức này độ lệch chuẩn HV giữa các seed lớn (0.1 đến 0.25): với
+    10 seed chỉ phát hiện được chênh lệch cỡ 1.3 lần độ lệch chuẩn, với 20 seed phát hiện được chênh lệch cỡ 0.9 lần \\ \hline
+    1000 thế hệ & 0 đến 9 & NSGA-II gốc chưa hội tụ ở 200 thế hệ (mục~\ref{sec:kq-baseline}). Ở 1000 thế hệ độ lệch chuẩn
+    nhỏ đi khoảng một nửa nên 10 seed là đủ \\ \hline
+  \end{tabularx}
+\end{table}
+
+Tinh chỉnh tham số dùng seed 100 đến 104, tách hẳn khỏi các seed dùng để báo kết quả, để tham số không bị chỉnh vừa
+khít với chính các seed đó.
+
+\textbf{Thước đo chi phí} là số lần đánh giá, tức số lần gọi bộ giải mã để chấm một hoán vị. Thước đo này không phụ
+thuộc máy. NSGA-II gốc tốn $80 + 80G$ lần đánh giá: 16\,080 ở 200 thế hệ và 80\,080 ở 1000 thế hệ. Phần chi phí thêm
+của từng cải tiến được cho trong Bảng~\ref{tab:chi-phi-them}.
+
+\begin{table}[H]
+  \centering
+  \caption{Số lần đánh giá thêm của từng cải tiến}
+  \label{tab:chi-phi-them}
+  \begin{tabularx}{\textwidth}{|c|Y|}
+    \hline
+    \textbf{Cải tiến} & \textbf{Số lần đánh giá thêm} \\ \hline
+    I, D, A & không có \\ \hline
+    P (\code{polish}) & $80 \times K = 800$, sau thế hệ cuối \\ \hline
+    L & mọi bước đi thử, kể cả bước bị loại; thực tế 3.4 đến 7.8 lần NSGA-II gốc \\ \hline
+  \end{tabularx}
+\end{table}
+
+Một lần quy hoạch động (trong P) đắt hơn một lần cắt tuyến thường, nên với P nhóm xét thêm thời gian chạy. Thời gian
+được đo khi 16 tiến trình chạy song song, nên chỉ dùng để thấy độ lớn chứ không so chính xác.
+
+\section{Chỉ số và quy tắc chuẩn hoá}
+
+Mọi tập điểm được đưa về ba mục tiêu cực tiểu $(f_1, f_2, 1 - f_3)$ và làm sạch (bỏ điểm trùng và điểm bị trội)
+trước khi tính năm chỉ số ở mục~\ref{sec:chi-so}. Vì điểm tham chiếu là 1.1 chứ không phải 1, HV có thể lớn hơn 1.
+
+\textbf{Chuẩn hoá theo mọi điểm của mọi front.} Ban đầu nhóm chuẩn hoá theo tập tham chiếu, nhưng gặp hai vấn đề
+trong thí nghiệm loại cá thể trùng. Thứ nhất, front của cấu hình kém nằm ngoài điểm tham chiếu nên $HV = 0$ ở cả
+10 lần chạy, không so được gì. Thứ hai, DM vượt $\sqrt{3}$ (tới 2.17), trái với định nghĩa. Vì vậy nhóm chuyển sang
+chuẩn hoá theo cực trị của mọi điểm trong mọi front, giống cách công thức (32) của bài báo dùng cực trị của mọi lời
+giải. Tập tham chiếu (phần không bị trội) vẫn dùng cho IGD.
+
+Hệ quả của hai quy tắc trên: \textbf{số HV và IGD chỉ so được trong cùng một thí nghiệm}. Thêm hay bớt một cấu hình
+thì cận chuẩn hoá và tập tham chiếu đổi theo, nên mọi số đều đổi. Các bảng trong báo cáo luôn ghi rõ thuộc thí nghiệm
+nào và không đặt số HV của hai thí nghiệm khác nhau cạnh nhau để so.
+
+\section{Kiểm định thống kê}
+
+\begin{itemize}
+  \item \textbf{Wilcoxon rank-sum hai phía} cho mọi phép so hai cấu hình, trên HV hoặc IGD của cùng bộ seed, ngưỡng ý
+        nghĩa 0.05. Các bảng ghi ``$p < 0.001$'' khi p nhỏ hơn mức này.
+  \item \textbf{Wilcoxon signed-rank theo cặp seed} khi hai cấu hình dùng chung quần thể đến một thời điểm. Ví dụ với
+        \code{polish}, quần thể trước bước \code{polish} giống hệt bản không \code{polish} cùng seed, nên so cặp mạnh
+        hơn rank-sum. Với 10 cặp, p nhỏ nhất là 0.002 (cả 10 seed cùng chiều).
+  \item \textbf{Chưa hiệu chỉnh đa so sánh.} Mỗi bảng ablation có khoảng 44 phép so HV, nên p trong khoảng 0.01 đến
+        0.05 chỉ nên đọc là gợi ý. Các kết luận chính trong báo cáo đều có $p < 0.001$ hoặc lặp lại ở nhiều bảng
+        độc lập.
+\end{itemize}
+
+\section{So sánh ở cùng chi phí}
+\label{sec:cung-chi-phi}
+
+So ở cùng số thế hệ thì một cải tiến tốn nhiều lần đánh giá hơn được lợi sẵn. Vì vậy với các cải tiến tốn thêm đánh
+giá (L ở Phần I, tìm kiếm cục bộ giữa các xe ở Phần II), nhóm làm thêm một phép so ở cùng số lần đánh giá. Cấu hình có
+L chạy 200 thế hệ (54 đến 111 nghìn lần đánh giá) được so với cấu hình không có L chạy 1000 thế hệ (80 đến 81 nghìn
+lần). Câu hỏi đặt ra là: nếu dùng chính số lần đánh giá đó để cho thuật toán chạy thêm thế hệ thì có tốt hơn không.
+
+\section{Danh sách thí nghiệm của Phần I}
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{Các thí nghiệm của Phần I}
+  \label{tab:ds-thi-nghiem}
+  \begin{tabularx}{\textwidth}{|p{3.2cm}|Y|p{3.1cm}|Y|c|}
+    \hline
+    \textbf{Thí nghiệm} & \textbf{Mục đích} & \textbf{Instance} & \textbf{Ngân sách, seed} & \textbf{Kết quả} \\ \hline
+    \code{baseline\_arrival}, \code{baseline\_service\_start} & NSGA-II gốc với hai cách tính hài lòng & 10 instance & 200 thế hệ, seed 0--9 & \ref{sec:kq-baseline} \\ \hline
+    Loại cá thể trùng & bật hay tắt loại trùng & C102-25, R201-50, case29 & 200 thế hệ, seed 0--9 & \ref{sec:kq-lua-chon} \\ \hline
+    \code{ops\_arrival} & OX/OBX $\times$ \code{standard}/\code{always} & C102-25, R201-50, case29 & 200 thế hệ, seed 0--9 & \ref{sec:kq-lua-chon} \\ \hline
+    \code{tune\_div} & chọn kiểu mật độ và $k$ cho D & C102-25, R201-50, RC201-100, case29 & 200 thế hệ, seed 100--104 & \ref{sec:kq-ablation} \\ \hline
+    \code{abl5\_g200}, \code{abl5\_g1000} & ablation 5 nhóm I, L, D, P, A, 12 cấu hình & như trên & 200 thế hệ seed 0--19 (960 lần chạy); 1000 thế hệ seed 0--9 (480 lần chạy) & \ref{sec:kq-ablation} \\ \hline
+    \code{eqcost} & so L ở cùng số lần đánh giá & như trên & gộp seed 0--9 của hai thí nghiệm trên & \ref{sec:kq-cung-chi-phi} \\ \hline
+    \code{every\_eval\_rc201} & quy hoạch động ở mọi lần chấm so với \code{polish} & RC201-100 & 200 thế hệ, seed 0--19 & \ref{sec:kq-cung-chi-phi} \\ \hline
+    \code{final\_g200}, \code{final\_g1000} & NSGA-II gốc so với cấu hình cuối \IDP{} & 10 instance & 200 thế hệ seed 0--19; 1000 thế hệ seed 0--9 & \ref{sec:kq-cuoi}, \ref{sec:kq-bai-bao} \\ \hline
+  \end{tabularx}
+\end{table}
+
+Bốn instance của tinh chỉnh và ablation được chọn mỗi kích thước một instance, cộng case thực tế, để chạy đủ 12 cấu
+hình $\times$ 20 seed trong thời gian cho phép. 960 lần chạy ở 200 thế hệ mất 36 phút, 480 lần chạy ở 1000 thế hệ mất
+85 phút, 800 lần chạy của thí nghiệm cuối mất khoảng một giờ, tất cả trên 16 tiến trình.

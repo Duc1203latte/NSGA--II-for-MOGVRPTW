@@ -1,0 +1,15 @@
+# File trung gian khi biên dịch LaTeX, không đưa lên git
+*.aux
+*.bbl
+*.bcf
+*.blg
+*.lof
+*.lot
+*.log
+*.out
+*.run.xml
+*.toc
+*.synctex.gz
+*.fdb_latexmk
+*.fls
+*.xdv

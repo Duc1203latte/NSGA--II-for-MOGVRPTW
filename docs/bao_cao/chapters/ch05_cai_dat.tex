@@ -1,0 +1,148 @@
+\chapter{Cài đặt và kiểm thử}
+\label{ch:caidat}
+
+Một bộ giải mã sai không tự lộ ra: thuật toán vẫn chạy và vẫn in ra những con số trông hợp lý. Vì vậy nhóm đặt một
+cổng kiểm tra bộ giải mã trước khi viết NSGA-II, và sau đó mỗi lần ghép mã của một thành viên đều phải qua kiểm thử
+hồi quy. Chương này mô tả cấu trúc mã nguồn, cổng kiểm tra và cách nhóm giữ cho kết quả tái lập được.
+
+\section{Môi trường và cấu trúc mã nguồn}
+
+Mã nguồn viết bằng Python 3.11. Thư viện được giới hạn trong numpy, pandas, pyyaml, pymoo, scipy, matplotlib,
+vrplib và pytest, với phiên bản ghim cố định để cả nhóm chạy ra cùng kết quả. NSGA-II do nhóm tự viết; thư viện
+pymoo~\cite{blank2020} chỉ dùng để tính HV và IGD, vì HV ba chiều rất dễ viết sai mà vẫn ra một con số trông hợp
+lý. Ba chỉ số SP, SC, DM có công thức đơn giản nên nhóm tự viết.
+
+Mã nguồn chia bốn tầng (Bảng~\ref{tab:cau-truc}); tầng mô hình không phụ thuộc tầng thuật toán.
+
+\begin{table}[H]
+  \centering
+  \caption{Cấu trúc mã nguồn}
+  \label{tab:cau-truc}
+  \begin{tabularx}{\textwidth}{|l|l|Y|}
+    \hline
+    \textbf{Tầng} & \textbf{File} & \textbf{Vai trò} \\ \hline
+    \multirow{3}{*}{Mô hình} & \code{instance.py} & đọc dữ liệu, đổi đơn vị một lần, sinh hai khung giờ, ma trận khoảng cách \\ \cline{2-3}
+     & \code{speed.py} & giờ đến và khí thải của một chặng (vận tốc hằng hoặc theo giờ) \\ \cline{2-3}
+     & \code{decoder.py} & cắt hoán vị thành tuyến, tính $f_1$, $f_2$, $f_3$ \\ \hline
+    Thuật toán & \code{nsga2.py} & sắp xếp không trội, khoảng cách chen chúc, chọn lọc, lai ghép, đột biến, vòng lặp \\ \hline
+    Cải tiến & \code{improvements/*.py} & mỗi cải tiến một file, bật tắt bằng cờ \\ \hline
+    Đo và chạy & \code{metrics.py}, \code{runner.py} & HV, IGD, SP, SC, DM; chạy nhiều seed, lưu kết quả thô, phân tích \\ \hline
+  \end{tabularx}
+\end{table}
+
+Bốn hàm có chữ ký được \textbf{đóng băng} sau khi qua cổng kiểm tra, để các thành viên làm cải tiến song song mà
+vẫn ghép mã được: \code{load\_instance}, \code{evaluate}, \code{evaluate\_detail} và \code{nsga2.run}. Cần thêm
+thông tin thì thêm trường vào đối tượng instance hoặc viết hàm mới, không sửa chữ ký.
+
+Một lần chạy đi qua các bước sau:
+\begin{enumerate}
+  \item Đọc cấu hình (có thể ghi đè từng khoá từ dòng lệnh), nạp instance, gọi \code{nsga2.\allowbreak run(inst, cfg, seed)}.
+  \item Khởi tạo quần thể ngẫu nhiên, hoặc bằng cải tiến I.
+  \item Chấm điểm bằng bộ giải mã: cắt tuyến, mô phỏng thời gian, tính $(f_1, f_2, 1 - f_3)$.
+  \item Lặp qua các thế hệ: xếp hạng không trội cùng khoảng cách chen chúc (hoặc SDE nếu bật D); giải đấu; lai
+        ghép; đột biến (xác suất thích nghi nếu bật A); tìm kiếm cục bộ (nếu bật L); chấm điểm con; loại trùng và
+        chọn lọc môi trường giữ $N$ cá thể.
+  \item Sau thế hệ cuối, chạy \code{polish} nếu bật P.
+  \item Lưu kết quả thô của từng seed vào thư mục riêng của thí nghiệm, instance và cấu hình.
+\end{enumerate}
+
+\section{Cổng kiểm tra bộ giải mã}
+
+Cổng gồm bốn bước. Ba bước đầu là điều kiện bắt buộc và kiểm bộ giải mã theo mô hình của nhóm. Bước thứ tư chỉ
+đối chiếu với bài báo và ghi lại kết quả, không phải điều kiện đạt.
+
+\textbf{Bước 1: độ dài tuyến.} Nạp case29 và ba bộ tuyến mẫu của bài báo (Table~11 đến 13, tổng 28 tuyến), tính độ
+dài từng tuyến rồi so với cột ``Route Length''. Bước này chỉ dùng toạ độ và thứ tự khách, chưa dùng thời gian hay chi
+phí, nên nếu có sai thì khoanh vùng được ngay. Sai số lớn nhất là 0.024\%, sau khi sửa lỗi gõ ở Table~11
+(mục~\ref{sec:loi-bai-bao}). Bước này cũng xác nhận quy ước khoảng cách: Euclid trên toạ độ gốc, không làm tròn.
+
+\textbf{Bước 2: kiểm thử tính tay từng thành phần.}
+\begin{itemize}
+  \item Hàm hài lòng tại các điểm biên. Ví dụ khung $[882, 912, 967, 997]$ cho $W(900) = 60$, $W(882) = 0$,
+        $W(990) = 23.33$. Khung suy biến $ETa = ET$ không gây chia cho 0. Có một ca Solomon rơi vào đoạn dốc
+        $[ET, ETa)$; ca này phát hiện được một lỗi gõ nhầm biến mà dữ liệu case29 không làm lộ ra được, vì ở case29
+        $ET = ETa$.
+  \item Cắt tuyến: cắt đúng chỗ vượt tải và không sinh tuyến rỗng. \code{capacity\_time} cắt khi xe sẽ đến sau $LT$,
+        không cắt theo thời gian khi hết xe, nhưng vẫn cắt theo tải khi hết xe.
+  \item $F_1$ trên một tuyến 2 khách tính bằng tay: tải giảm dần dọc tuyến, chặng về kho dùng $\rho_0$.
+  \item $F_4$ có chia 60; $f_2 = 679.44 \times \text{tổng km} / 1000$; $f_3$ có thang 0 đến 1.
+  \item Giờ đến bằng $c/v \times 60$ phút, xe chờ đến $ETa$.
+\end{itemize}
+
+\textbf{Bước 3: kiểm thử bất biến.} Mọi khách xuất hiện đúng một lần và không tuyến nào vượt tải; hoán vị hỏng phải
+báo lỗi. \code{evaluate} và \code{evaluate\_detail} cho cùng $(f_1, f_2, f_3)$. $f_1 = F_1 + F_2 + F_3 + F_4$,
+$F_2 = \sigma_2 \times \text{số xe}$, $F_3 = \sigma_3 \times \text{tổng km}$.
+
+\textbf{Bước 4: đối chiếu với bài báo.} Tính ba mục tiêu của ba bộ tuyến mẫu theo mô hình của nhóm, rồi đặt cạnh
+Table~10 của bài báo (Bảng~\ref{tab:fixture}).
+
+\begin{table}[H]
+  \centering
+  \caption{Ba bộ tuyến mẫu của bài báo, tính theo mô hình của nhóm}
+  \label{tab:fixture}
+  \begin{tabular}{|l|c|c|c|c|l|}
+    \hline
+    \textbf{Bộ tuyến} & \textbf{Tổng km} & $\boldsymbol{f_1}$ & $\boldsymbol{f_2}$ \textbf{(kg)} & $\boldsymbol{f_3}$ & \textbf{Bài báo (Table 10)} \\ \hline
+    Table 11, min $f_1$ & 369.35 & 2589.68 & 250.95 & 0.8276 & min $f_1$ = 2262 \\ \hline
+    Table 12, min $f_2$ & 337.09 & 2465.46 & 229.03 & 0.7586 & min $f_2$ = 140.65 \\ \hline
+    Table 13, max $f_3$ & 409.61 & 2807.02 & 278.31 & 0.7931 & max $f_3$ = 1.0000 \\ \hline
+  \end{tabular}
+\end{table}
+
+$f_2$ của cả ba bộ tuyến đúng bằng $679.44 \times \text{tổng km} / 1000$, như công thức đã sửa. Theo mô hình của
+nhóm, bộ tuyến ``min $f_1$'' lại không có $f_1$ nhỏ nhất (Table~12 nhỏ hơn), và bộ ``max $f_3$'' không có $f_3$ lớn
+nhất (Table~11 lớn hơn). Đây là dấu hiệu bài báo dùng giả định khác nhóm, ví dụ về thời điểm tính mức hài lòng
+(mục~\ref{subsec:thoi-diem-hai-long}): theo \code{service\_start}, $f_3$ của cả ba bộ đều bằng 1.0000. Chỗ lệch
+140.65~kg là bất nhất của bài báo (mục~\ref{sec:loi-bai-bao}). Nhóm không chỉnh bộ giải mã hay giả định nào để khớp
+bảng này.
+
+\textbf{Kết quả.} Bộ kiểm thử của giai đoạn đầu gồm 87 ca, bao gồm kiểm thử tính tay và kiểm thử bất biến, đều qua.
+NSGA-II chỉ được viết sau khi bộ giải mã đạt cổng này.
+
+\section{Kiểm thử hồi quy khi ghép mã}
+
+Mỗi thành viên làm trên một nhánh riêng. Mỗi cải tiến phải có kiểm thử riêng và một kiểm thử chứng minh khi tắt cờ
+thì \code{nsga2.run} ra đúng kết quả NSGA-II gốc cùng seed. Trước khi ghép, front cuối của NSGA-II gốc được lưu làm
+mốc trên 3 instance $\times$ 2 seed, dưới dạng biểu diễn thập lục phân của số thực để so được từng bit. Các nhánh
+được ghép lần lượt; sau mỗi lần ghép chạy đủ ba loại kiểm thử: kiểm thử của các nhánh đã ghép, kiểm thử bộ giải mã,
+và kiểm thử hồi quy tắt hết cờ phải ra đúng từng số như mốc. Bảng~\ref{tab:so-test} cho thấy bộ kiểm thử lớn dần
+theo dự án.
+
+\begin{table}[H]
+  \centering
+  \caption{Số ca kiểm thử qua các mốc}
+  \label{tab:so-test}
+  \begin{tabular}{|l|c|}
+    \hline
+    \textbf{Mốc} & \textbf{Số ca qua} \\ \hline
+    Cổng kiểm tra bộ giải mã và NSGA-II gốc & 87 \\ \hline
+    Sau khi ghép cải tiến D & 103 \\ \hline
+    Sau khi ghép phần làm thêm của TV2 và TV4 (Phần II) & 554 \\ \hline
+    Sau khi thêm BCRC và cấu hình cuối \IDPB{} & 557 \\ \hline
+  \end{tabular}
+\end{table}
+
+Với phần làm thêm ở Phần II, một thành viên chạy lại toàn bộ thí nghiệm của các thành viên khác trên một máy khác.
+Mọi cấu hình có số thế hệ cố định đều cho kết quả trùng từng seed với số các thành viên nộp, chỉ khác ở cột thời
+gian chạy.
+
+\section{Chạy và phân tích thí nghiệm}
+
+Bộ chạy thí nghiệm tách hai bước:
+\begin{enumerate}
+  \item \textbf{Chạy}: chạy một cấu hình trên một instance với nhiều seed. Mỗi seed lưu kết quả \textbf{thô}: quần
+        thể cuối, front, front qua từng thế hệ, số lần đánh giá, thời gian chạy, kèm bản cấu hình đã dùng.
+  \item \textbf{Phân tích}: đọc mọi cấu hình của một thí nghiệm trên một instance, dựng tập tham chiếu và cận chuẩn
+        hoá chung, tính chỉ số, so từng cặp cấu hình, rồi xuất bảng.
+\end{enumerate}
+Hai bước phải tách nhau vì tập tham chiếu thay đổi mỗi khi có thêm cấu hình. Thêm cấu hình thì chỉ cần phân tích lại
+trong vài giây, không phải chạy lại thuật toán.
+
+Bộ chạy còn chặn việc trộn mô hình: mọi cấu hình trong cùng một thí nghiệm phải giải cùng một bài toán. Các tham số
+thuộc về mô hình (thời điểm tính hài lòng, chi phí, khí thải, dữ liệu, mô hình vận tốc) được liệt kê riêng, và bước
+phân tích báo lỗi nếu các cấu hình trong một thí nghiệm khác nhau ở các tham số này. Cách cắt tuyến không thuộc danh
+sách đó vì nó thuộc về thuật toán (mục~\ref{subsec:cat-tuyen}).
+
+Các thí nghiệm lớn chạy song song 16 tiến trình, mỗi tiến trình dùng một luồng tính toán. Bước chạy bỏ qua các seed
+đã có kết quả, nên chạy dở bị ngắt thì chỉ cần chạy lại lệnh cũ. Kết quả thô không đưa lên kho mã: cùng cấu hình và
+cùng seed thì ai chạy lại cũng ra cùng kết quả.

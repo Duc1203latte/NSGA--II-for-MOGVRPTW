@@ -1,0 +1,345 @@
+\chapter{Cơ sở lý thuyết}
+\label{ch:lythuyet}
+
+\section{Định tuyến xe có khung thời gian và định tuyến xe xanh}
+
+\subsection{Bài toán định tuyến xe có khung thời gian}
+
+Bài toán định tuyến xe (VRP) phát biểu như sau: một đội xe xuất phát từ kho, phục vụ mỗi khách đúng một lần
+rồi quay về kho, sao cho tổng chi phí nhỏ nhất. Khi mỗi xe có tải trọng giới hạn, ta có bài toán CVRP. Khi mỗi
+khách có thêm khung giờ phục vụ, ta có VRPTW. VRP chứa TSP như trường hợp chỉ có một xe, nên là bài toán NP-khó.
+
+Khung thời gian có hai cách xử lý:
+\begin{itemize}
+  \item \textbf{Khung cứng:} xe không được đến sau giờ đóng khung; đến sớm thì phải chờ. Lời giải vi phạm là
+        bất khả thi.
+  \item \textbf{Khung mềm:} xe được đến ngoài khung nhưng bị phạt theo độ lệch. Mô hình của đề tài dùng khung mềm.
+\end{itemize}
+
+Một dạng mở rộng của khung mềm là hàm hài lòng hình thang, xây dựng trên hai khung lồng nhau: khung chấp nhận
+được $[ET, LT]$ và khung kỳ vọng $[ETa, LTb]$ nằm bên trong. Giao trong khung kỳ vọng thì khách hài lòng hoàn
+toàn; giao trong phần còn lại của khung chấp nhận được thì mức hài lòng giảm tuyến tính; giao ngoài khung chấp
+nhận được thì mức hài lòng bằng 0.
+
+\subsection{Định tuyến xe xanh}
+
+Định tuyến xe xanh (GVRP) đưa lượng nhiên liệu hoặc khí thải vào hàm mục tiêu. Khí thải thường được ước lượng
+bằng mô hình phát thải theo vận tốc. Mô hình MEET~\cite{hickman1999}, được bài báo gốc sử dụng, cho lượng
+khí thải trên quãng đường $d$ dưới dạng một hệ số phát thải phụ thuộc vận tốc trung bình $v$, nhân với các hệ
+số hiệu chỉnh:
+\begin{equation}
+  E = \varphi(v)\,\psi(v)\,r(v)\,d, \qquad \varphi(v) = c_0 + c_1 v^3 + \frac{c_2}{v}
+  \label{eq:meet-tong-quat}
+\end{equation}
+trong đó $\varphi(v)$ là hệ số phát thải cơ sở (g/km), $\psi(v)$ là hệ số hiệu chỉnh theo tải và $r(v)$ là
+hệ số hiệu chỉnh theo độ dốc. Hệ số $\varphi(v)$ lớn khi xe chạy rất chậm (số hạng $c_2/v$) hoặc rất nhanh (số
+hạng $c_1 v^3$), và nhỏ nhất ở một vận tốc trung gian. Hệ quả quan trọng cho đề tài: \textbf{nếu vận tốc là hằng
+số thì hệ số phát thải cũng là hằng số}, và khí thải tỉ lệ thuận với quãng đường.
+
+\subsection{Vận tốc phụ thuộc thời gian}
+
+Trong bài toán định tuyến xe có vận tốc phụ thuộc thời gian (TDVRP), thời gian đi hết một chặng phụ thuộc giờ
+xuất phát, ví dụ chậm hơn vào giờ cao điểm. Một yêu cầu cơ bản của mô hình là tính chất FIFO: xe xuất phát
+muộn hơn trên cùng một chặng thì không bao giờ đến sớm hơn. Nếu chỉ gán cho mỗi chặng một thời gian đi theo giờ
+xuất phát thì tính chất này có thể bị vi phạm. Ichoua, Gendreau và Potvin~\cite{ichoua2003} đảm bảo FIFO bằng
+cách chia ngày thành các khoảng, trong mỗi khoảng vận tốc không đổi, rồi tính thời gian đi bằng cách cho xe
+chạy lần lượt qua từng khoảng. Chương~\ref{ch:vantoc} dùng cách tiếp cận này. Khi vận tốc thay đổi, hệ số phát
+thải MEET thay đổi theo, nên khí thải không còn chỉ phụ thuộc quãng đường.
+
+\section{Tối ưu đa mục tiêu}
+
+Bài toán tối ưu đa mục tiêu có dạng cực tiểu hoá đồng thời $m$ hàm mục tiêu trên miền khả thi $\Omega$:
+\begin{equation}
+  \min_{x \in \Omega} F(x) = \big(f_1(x), f_2(x), \dots, f_m(x)\big)
+\end{equation}
+Mục tiêu cần cực đại hoá được đổi dấu hoặc lấy phần bù để đưa về cực tiểu. Trong đề tài, mức hài lòng $f_3$
+được thay bằng $1 - f_3$.
+
+\textbf{Quan hệ trội.} Lời giải $x$ trội lời giải $y$, ký hiệu $x \prec y$, khi $x$ không tệ hơn $y$ ở mọi mục
+tiêu và tốt hơn hẳn ở ít nhất một mục tiêu:
+\begin{equation}
+  x \prec y \iff \forall k:\ f_k(x) \le f_k(y) \ \text{ và } \ \exists k:\ f_k(x) < f_k(y)
+\end{equation}
+
+\textbf{Tập Pareto và mặt Pareto.} Lời giải không bị lời giải nào khác trội gọi là lời giải Pareto tối ưu.
+Tập các lời giải này là tập Pareto, và ảnh của nó trong không gian mục tiêu là mặt Pareto (Pareto front). Khi
+các mục tiêu xung đột, mặt Pareto chứa nhiều điểm, mỗi điểm là một cách đánh đổi. Trong thực tế ta chỉ có một
+tập xấp xỉ: các lời giải không bị trội trong số những lời giải thuật toán đã tìm được. Một thuật toán đa mục
+tiêu tốt cần đạt cùng lúc hai yêu cầu:
+\begin{itemize}
+  \item \textbf{Hội tụ:} tập xấp xỉ nằm gần mặt Pareto thật.
+  \item \textbf{Đa dạng:} các điểm trải đều và phủ rộng dọc mặt Pareto, kể cả các đầu mút.
+\end{itemize}
+
+\section{Thuật toán NSGA-II}
+\label{sec:nsga2-ly-thuyet}
+
+NSGA-II~\cite{deb2002} là thuật toán tiến hoá đa mục tiêu được dùng phổ biến nhất cho bài toán hai hoặc ba mục
+tiêu. Thuật toán xếp hạng cá thể theo hai tiêu chí: hạng không trội (để hội tụ) và khoảng cách chen chúc
+(crowding distance, để giữ đa dạng). Thuật toán có tính tinh hoa: các cá thể tốt nhất luôn được giữ lại qua
+các thế hệ.
+
+\textbf{Sắp xếp không trội nhanh.} Quần thể được chia thành các lớp $F_1, F_2, \dots$ Lớp $F_1$ gồm các cá thể
+không bị cá thể nào trội; lớp $F_2$ gồm các cá thể chỉ bị các cá thể của $F_1$ trội; và cứ thế tiếp tục. Độ phức
+tạp là $O(mN^2)$ với $N$ là kích thước quần thể. Chỉ số của lớp là hạng của cá thể; hạng nhỏ hơn là tốt hơn.
+
+\textbf{Khoảng cách chen chúc.} Trong cùng một lớp, mỗi cá thể được gán một khoảng cách ước lượng mật độ xung
+quanh nó. Với mỗi mục tiêu, sắp các cá thể theo mục tiêu đó; hai cá thể ở hai đầu nhận khoảng cách vô cùng;
+cá thể $i$ ở giữa được cộng thêm độ chênh giữa hai láng giềng, chia cho khoảng giá trị của mục tiêu:
+\begin{equation}
+  CD_i = \sum_{k=1}^{m} \frac{f_k^{(i+1)} - f_k^{(i-1)}}{f_k^{\max} - f_k^{\min}}
+\end{equation}
+Khoảng cách chen chúc lớn nghĩa là cá thể nằm ở vùng thưa và được ưu tiên. Độ đo này có hai điểm yếu. Thứ nhất,
+nó cộng khoảng cách theo từng trục riêng lẻ, nên ước lượng mật độ kém khi có từ ba mục tiêu trở lên. Thứ hai,
+nó được tính một lần rồi loại cả loạt, nên hai cá thể gần nhau có thể bị loại cùng lúc và để lại khoảng trống
+trên mặt Pareto.
+
+\textbf{Vòng lặp chính.}
+\begin{enumerate}
+  \item Khởi tạo quần thể $P_0$ gồm $N$ cá thể; đánh giá mục tiêu, xếp hạng và tính khoảng cách chen chúc.
+  \item Chọn cha mẹ bằng giải đấu nhị phân: cá thể hạng nhỏ hơn thắng; cùng hạng thì cá thể có khoảng cách chen
+        chúc lớn hơn thắng.
+  \item Lai ghép (xác suất $P_c$) và đột biến (xác suất $P_m$) để tạo $N$ con $Q_t$, rồi đánh giá các con.
+  \item Gộp $R_t = P_t \cup Q_t$ ($2N$ cá thể) và sắp xếp không trội.
+  \item Lấy lần lượt $F_1, F_2, \dots$ vào $P_{t+1}$ cho đến khi lớp tiếp theo không còn vừa; lớp cuối được cắt
+        bớt, giữ các cá thể có khoảng cách chen chúc lớn nhất.
+  \item Lặp lại từ bước 2 cho đến khi đủ số thế hệ. Đầu ra là lớp $F_1$ của quần thể cuối.
+\end{enumerate}
+
+Mỗi thế hệ tốn $N$ lần đánh giá mục tiêu. Với $N = 80$ và $G$ thế hệ, tổng số lần đánh giá là $80 + 80G$, tức
+16\,080 lần ở 200 thế hệ. Đây là đơn vị chi phí nhóm dùng khi so sánh các cấu hình.
+
+\textbf{Xử lý ràng buộc bằng quan hệ trội có ràng buộc}~\cite{deb2002}. Mỗi lời giải có một độ vi phạm ràng buộc
+$CV \ge 0$. Khi so hai lời giải: lời giải khả thi thắng lời giải bất khả thi; giữa hai lời giải bất khả thi thì
+lời giải có $CV$ nhỏ hơn thắng; giữa hai lời giải khả thi thì so bằng quan hệ trội. Cách này không cần chọn hệ số
+phạt. Đề tài dùng nó cho ràng buộc số xe tối đa, với $CV$ bằng số xe vượt giới hạn.
+
+NSGA-III~\cite{deb2014}, thuật toán nền của bài báo gốc, giữ nguyên khung trên nhưng thay khoảng cách chen chúc
+bằng một tập điểm tham chiếu trải đều trên siêu phẳng chuẩn hoá. NSGA-III được thiết kế cho bài toán nhiều mục
+tiêu (từ bốn trở lên). Với ba mục tiêu, NSGA-II vẫn là lựa chọn hợp lý, và bài báo cũng báo kết quả của NSGA-II
+nên nhóm có mốc để so sánh.
+
+\section{Mã hoá hoán vị, tách tuyến và toán tử di truyền}
+\label{sec:ma-hoa-ly-thuyet}
+
+\textbf{Mã hoá hoán vị (giant tour).} Một lời giải được biểu diễn bằng một hoán vị của $n$ khách, không có dấu
+ngăn tuyến, ví dụ $[5, 2, 8, 1, \dots]$. Một bộ giải mã (decoder) cắt hoán vị thành các đoạn liên tiếp, mỗi đoạn
+là một xe. Đây là cách tiếp cận ``tạo tuyến trước, chia nhóm sau''~\cite{beasley1983}. Cách mã hoá này có hai lợi
+ích: mọi hoán vị đều giải mã ra lời giải thoả ràng buộc mỗi khách được phục vụ đúng một lần, và các toán tử di
+truyền chuẩn cho hoán vị dùng được ngay. Số xe không nằm trong nhiễm sắc thể mà do bộ giải mã quyết định.
+
+\textbf{Tách tuyến tham lam.} Đi dọc hoán vị và mở xe mới khi khách tiếp theo làm vi phạm một điều kiện, ví dụ
+vượt tải trọng. Cách này chạy trong $O(n)$, nhưng chỗ cắt phụ thuộc hoàn toàn vào điều kiện đã chọn. Mục
+\ref{sec:gia-dinh} cho thấy điều kiện này ảnh hưởng mạnh đến kết quả.
+
+\textbf{Tách tuyến tối ưu của Prins}~\cite{prins2004}. Giữ nguyên thứ tự khách, chỉ chọn chỗ cắt tốt nhất. Dựng
+đồ thị có hướng không chu trình trên các vị trí cắt $0, 1, \dots, n$; cung $(i, j)$ biểu diễn một tuyến phục vụ
+các khách ở vị trí $i+1$ đến $j$, chỉ tồn tại khi tuyến đó thoả ràng buộc, và có trọng số bằng chi phí $c(i,j)$
+của tuyến. Cách tách tối ưu là đường đi ngắn nhất từ $0$ đến $n$, tính bằng quy hoạch động:
+\begin{equation}
+  V_0 = 0, \qquad V_j = \min_{\substack{0 \le i < j \\ (i,j) \text{ khả thi}}} \big( V_i + c(i,j) \big),
+  \quad j = 1, \dots, n
+  \label{eq:prins}
+\end{equation}
+Độ phức tạp là $O(n^2)$, hoặc $O(nB)$ nếu mỗi tuyến có tối đa $B$ khách. Quy hoạch động chỉ tối ưu được một con
+số, nên với bài toán đa mục tiêu cần gộp các mục tiêu thành một tổng có trọng số (mục~\ref{sec:ky-thuat}).
+
+\textbf{Lai ghép cho hoán vị.}
+\begin{itemize}
+  \item \textbf{OX} (order crossover)~\cite{davis1985}: con giữ nguyên một đoạn liền của cha thứ nhất ở đúng vị
+        trí; các gen còn lại được điền theo thứ tự xuất hiện trong cha thứ hai. OX giữ được các cụm khách đi liền nhau.
+  \item \textbf{OBX} (order-based crossover)~\cite{syswerda1991}: chọn ngẫu nhiên một số vị trí; các gen ở những
+        vị trí đó được sắp lại trong con theo thứ tự của chúng trong cha thứ hai, các gen khác giữ như cha thứ
+        nhất. OBX giữ thứ tự tương đối nhưng ít giữ cặp khách liền kề. Bài báo gốc dùng OBX.
+\end{itemize}
+
+\textbf{Đột biến cho hoán vị.}
+\begin{itemize}
+  \item \textbf{Đảo đoạn (inversion):} đảo ngược một đoạn. Phép này chỉ đổi hai cạnh ở hai đầu đoạn, giống một
+        bước 2-opt.
+  \item \textbf{Hoán đổi (swap):} đổi chỗ hai khách. Phép này đổi tối đa bốn cạnh, nên phá cấu trúc tuyến nhiều
+        hơn đảo đoạn.
+\end{itemize}
+
+\section{Các kỹ thuật dùng trong cải tiến}
+\label{sec:ky-thuat}
+
+Mục này trình bày nền tảng lý thuyết của các cải tiến. Cách nhóm cài đặt từng kỹ thuật nằm ở
+Chương~\ref{ch:thuattoan} (Phần I) và Chương~\ref{ch:caitienthem} (Phần II). Bảng~\ref{tab:ky-thuat} cho biết mỗi
+kỹ thuật can thiệp vào đâu trong vòng lặp.
+
+\begin{table}[H]
+  \centering
+  \caption{Các kỹ thuật cải tiến và vị trí can thiệp}
+  \label{tab:ky-thuat}
+  \begin{tabularx}{\textwidth}{|Y|Y|l|}
+    \hline
+    \textbf{Kỹ thuật} & \textbf{Can thiệp vào} & \textbf{Dùng ở} \\ \hline
+    Khởi tạo heuristic & quần thể ban đầu & cải tiến I \\ \hline
+    Tìm kiếm cục bộ trong tuyến và giữa các tuyến & con sau đột biến, hoặc front cuối & cải tiến L; Chương~\ref{ch:caitienthem} \\ \hline
+    SDE, mật độ kNN, archive ngoài & chọn lọc môi trường & cải tiến D; Chương~\ref{ch:caitienthem} \\ \hline
+    Tách tuyến Prins với tổng có trọng số & bộ giải mã & cải tiến P; Chương~\ref{ch:caitienthem} \\ \hline
+    $P_c$, $P_m$ thích nghi & toán tử di truyền & cải tiến A \\ \hline
+    Lai ghép theo tuyến (BCRC) & lai ghép & cải tiến B, Chương~\ref{ch:caitienthem} \\ \hline
+  \end{tabularx}
+\end{table}
+
+\textbf{Khởi tạo heuristic.} Thay vì khởi tạo toàn bộ ngẫu nhiên, một phần quần thể được sinh bằng heuristic xây
+dựng, ví dụ láng giềng gần nhất (mỗi bước chọn khách chưa ghé gần nhất) hoặc sắp khách theo giờ mở khung. Phần
+còn lại vẫn ngẫu nhiên để giữ đa dạng. Heuristic cho điểm xuất phát tốt hơn, nên thuật toán hội tụ sớm hơn mà
+không tốn thêm lần đánh giá nào trong vòng lặp.
+
+\textbf{Tìm kiếm cục bộ.} Ghép tìm kiếm cục bộ vào thuật toán tiến hoá tạo thành thuật toán memetic. Các bước đi
+phổ biến cho VRP chia làm hai nhóm:
+\begin{itemize}
+  \item Trong một tuyến: 2-opt~\cite{croes1958} đảo ngược một đoạn; Or-opt~\cite{or1976} chuyển một đoạn 1 đến 3
+        khách sang vị trí khác trong cùng tuyến.
+  \item Giữa hai tuyến: relocate chuyển một khách sang xe khác; swap đổi hai khách của hai xe;
+        2-opt*~\cite{potvin1995} đổi phần đuôi của hai tuyến.
+\end{itemize}
+Với nhiều mục tiêu, cần định nghĩa thế nào là một bước đi tốt hơn. Hai cách thường dùng: nhận bước đi nếu lời
+giải mới trội lời giải cũ, hoặc nếu một tổng có trọng số ngẫu nhiên giảm. Tìm kiếm cục bộ tốn nhiều lần đánh
+giá, nên phải so với thuật toán gốc ở cùng chi phí, không chỉ ở cùng số thế hệ.
+
+\textbf{Ước lượng mật độ thay cho khoảng cách chen chúc.}
+\begin{itemize}
+  \item \textbf{Mật độ kNN:} độ thưa của cá thể $p$ là khoảng cách Euclid từ $p$ đến láng giềng gần thứ $k$, đo
+        trên mục tiêu đã chuẩn hoá. SPEA2~\cite{zitzler2001} dùng độ đo này kèm thủ tục cắt từng bước: mỗi lần
+        loại cá thể đông nhất rồi tính lại mật độ.
+  \item \textbf{SDE} (shift-based density estimation)~\cite{li2014sde}: trước khi đo khoảng cách từ $p$ đến $q$,
+        dịch $q$ về phía $p$ ở những mục tiêu mà $q$ tốt hơn $p$. Khoảng cách sau khi dịch là
+        \begin{equation}
+          d_{SDE}(p, q) = \sqrt{\sum_{k=1}^{m} \max\big(0,\ f_k(p) - f_k(q)\big)^2 }
+        \end{equation}
+        Một cá thể chỉ giỏi ở một mục tiêu sẽ bị các cá thể khác ``dịch sát'' vào nó ở các mục tiêu còn lại, nên
+        bị coi là đông đúc. SDE vì vậy ưu tiên các cá thể cân bằng giữa các mục tiêu.
+\end{itemize}
+
+\textbf{Tách tuyến Prins với tổng có trọng số.} Với vector trọng số $w$ và thang đo $s_k$ của từng mục tiêu, chi
+phí của cung $(i, j)$ trong~\eqref{eq:prins} là
+\begin{equation}
+  c_w(i, j) = \sum_{k=1}^{3} w_k\, \frac{g_k(i, j)}{s_k}
+  \label{eq:prins-trong-so}
+\end{equation}
+trong đó $g_k(i, j)$ là phần đóng góp của tuyến $(i, j)$ vào mục tiêu thứ $k$. Cách này cho nghiệm tối ưu chính
+xác của tổng có trọng số khi mỗi mục tiêu cộng được theo tuyến và chi phí của một tuyến chỉ phụ thuộc các khách
+trong tuyến đó. Giới hạn đã biết của tổng có trọng số là nó chỉ tìm được các điểm trên phần lồi của mặt Pareto.
+Thay đổi vector trọng số $w$ cho ra các điểm khác nhau trên mặt Pareto.
+
+\textbf{Xác suất lai ghép và đột biến thích nghi}~\cite{srinivas1994}. $P_c$ và $P_m$ thay đổi theo chất lượng
+cá thể hoặc theo tình trạng quần thể. Cá thể tốt được lai ghép và đột biến ít hơn để giữ cấu trúc tốt; khi quần
+thể trì trệ thì tăng $P_m$ để khám phá thêm. Trong thuật toán đa mục tiêu, chất lượng cá thể thường được đo bằng
+hạng không trội.
+
+\textbf{Lai ghép theo tuyến BCRC} (best cost route crossover)~\cite{ombuki2006}. Con nhận nguyên các tuyến của
+cha thứ nhất, trừ các khách thuộc một tuyến chọn ngẫu nhiên của cha thứ hai; các khách đó được chèn lại lần lượt
+vào vị trí làm tăng chi phí ít nhất mà vẫn thoả ràng buộc. Khác với OX giữ cấu trúc ở mức một đoạn hoán vị, BCRC
+giữ cấu trúc ở mức cả tuyến.
+
+\section{Chỉ số đánh giá tập Pareto}
+\label{sec:chi-so}
+
+Thuật toán trả về một tập xấp xỉ $A$ gồm các lời giải không bị trội. Không có chỉ số nào đo được mọi khía cạnh
+của $A$, nên đề tài dùng năm chỉ số (Bảng~\ref{tab:chi-so}). HV là thước đo chính, bốn chỉ số còn lại bổ sung.
+
+\begin{table}[H]
+  \centering
+  \caption{Năm chỉ số đánh giá tập Pareto}
+  \label{tab:chi-so}
+  \begin{tabularx}{\textwidth}{|l|Y|l|l|}
+    \hline
+    \textbf{Chỉ số} & \textbf{Đo gì} & \textbf{Chiều tốt} & \textbf{Nguồn} \\ \hline
+    HV  & hội tụ và phân bố cùng lúc & lớn hơn & \cite{zitzler1999}; pymoo~\cite{blank2020} \\ \hline
+    IGD & khoảng cách trung bình từ tập tham chiếu đến $A$ & nhỏ hơn & pymoo~\cite{blank2020} \\ \hline
+    SP  & độ đều của khoảng cách giữa các điểm & nhỏ hơn & \cite{schott1995} \\ \hline
+    SC  & tỉ lệ điểm của tập này bị tập kia trội & $SC(A,B)$ lớn, $SC(B,A)$ nhỏ & \cite{zitzler1999} \\ \hline
+    DM  & độ rộng của $A$ theo từng mục tiêu & lớn hơn & công thức (32) của~\cite{li2025} \\ \hline
+  \end{tabularx}
+\end{table}
+
+\textbf{Chuẩn hoá.} Mọi chỉ số, trừ SC, tính trên mục tiêu đã chuẩn hoá min-max về $[0, 1]$:
+\begin{equation}
+  \tilde f_k = \frac{f_k - f_k^{\min}}{f_k^{\max} - f_k^{\min}}
+\end{equation}
+trong đó $f_k^{\min}$ và $f_k^{\max}$ là cực trị của $f_k$ trên \textbf{mọi điểm của mọi front}: mọi cấu hình,
+mọi lần chạy trên cùng instance. SC chỉ dùng quan hệ trội nên không cần chuẩn hoá. Ba mục tiêu $f_1$, $f_2$,
+$1 - f_3$ đều ở chiều cực tiểu.
+
+\textbf{Hypervolume.} HV là thể tích của vùng bị $A$ trội và bị chặn bởi điểm tham chiếu $r = (1.1, 1.1, 1.1)$:
+\begin{equation}
+  HV(A) = \lambda\Big( \bigcup_{a \in A} [a_1, r_1] \times [a_2, r_2] \times [a_3, r_3] \Big)
+\end{equation}
+trong đó $\lambda$ là độ đo Lebesgue. Trong năm chỉ số, HV là chỉ số duy nhất tương thích với quan hệ trội: nếu
+$A$ trội $B$ theo nghĩa tập hợp thì $HV(A) > HV(B)$. Đó là lý do nhóm chọn HV làm thước đo chính. Với ba mục
+tiêu, giá trị lớn nhất có thể là $1.1^3 = 1.331$.
+
+\textbf{IGD.} IGD là khoảng cách trung bình từ mỗi điểm của tập tham chiếu $P^*$ đến điểm gần nhất của $A$:
+\begin{equation}
+  IGD(A, P^*) = \frac{1}{|P^*|} \sum_{p \in P^*} \min_{a \in A} \lVert p - a \rVert
+\end{equation}
+Vì không biết front thật, $P^*$ được lấy bằng cách gộp front của mọi cấu hình qua mọi lần chạy trên cùng
+instance (gồm cả NSGA-II gốc) rồi lọc phần không bị trội. Nếu chỉ gộp front của cấu hình tốt nhất thì IGD của
+cấu hình đó gần 0 và không còn ý nghĩa.
+
+\textbf{Spacing.} SP là độ lệch chuẩn của khoảng cách từ mỗi điểm đến láng giềng gần nhất:
+\begin{equation}
+  SP(A) = \sqrt{\frac{1}{|A| - 1} \sum_{i=1}^{|A|} \big(\bar d - d_i\big)^2}, \qquad
+  d_i = \min_{j \ne i} \lVert a_i - a_j \rVert
+\end{equation}
+trong đó $\bar d$ là trung bình của các $d_i$. $SP = 0$ khi các điểm cách đều nhau. Schott dùng khoảng cách
+Manhattan, còn nhóm dùng khoảng cách Euclid. SP không đo độ rộng: một front co cụm nhưng cách đều vẫn có SP nhỏ.
+
+\textbf{Set coverage.}
+\begin{equation}
+  SC(A, B) = \frac{\big|\{\, b \in B \mid \exists a \in A:\ a \preceq b \,\}\big|}{|B|}
+\end{equation}
+$SC(A, B) = 1$ nghĩa là mọi điểm của $B$ bị một điểm nào đó của $A$ trội hoặc trùng. SC không đối xứng, nên
+luôn phải báo cáo cả $SC(A, B)$ lẫn $SC(B, A)$.
+
+\textbf{Độ trải.} DM là đường chéo của hộp bao $A$ sau khi chuẩn hoá:
+\begin{equation}
+  DM(A) = \sqrt{\sum_{k=1}^{m} \Big( \max_{a \in A} \tilde f_k(a) - \min_{a \in A} \tilde f_k(a) \Big)^2}
+\end{equation}
+DM chỉ dùng các điểm cực trị nên dễ tăng nhờ một điểm ngoại lai. Vì vậy DM chỉ dùng để tham khảo.
+
+\textbf{Không so trực tiếp với số của bài báo.} Bài báo gốc không ghi cách chuẩn hoá cũng như điểm tham chiếu khi
+tính HV. Vì vậy chỉ so được thứ hạng giữa các thuật toán và mức cải thiện tương đối, không so được giá trị HV
+tuyệt đối.
+
+\section{Kiểm định thống kê}
+\label{sec:kiem-dinh}
+
+Thuật toán tiến hoá có yếu tố ngẫu nhiên, nên một lần chạy không đủ để kết luận cấu hình nào tốt hơn. Mỗi cấu
+hình được chạy với 10 hoặc 20 seed tuỳ thí nghiệm, và hai cấu hình đem so luôn dùng chung bộ seed. Kết quả được
+báo dưới dạng trung bình $\pm$ độ lệch chuẩn, kèm p-value của kiểm định phi tham số. Đề tài dùng kiểm định phi
+tham số vì số mẫu nhỏ và không có lý do để giả định HV có phân phối chuẩn.
+
+\textbf{Wilcoxon rank-sum (Mann--Whitney U)}~\cite{wilcoxon1945,mann1947}. Kiểm định này so hai mẫu độc lập $X$
+và $Y$: gộp hai mẫu, xếp hạng, rồi lấy tổng hạng của $X$ làm thống kê
+\begin{equation}
+  W = \sum_{i=1}^{n_X} \operatorname{rank}(X_i)
+\end{equation}
+Với cỡ mẫu vừa phải, hàm \code{scipy.stats.ranksums} xấp xỉ $W$ bằng phân phối chuẩn và trả về p-value hai phía.
+Đây là kiểm định mặc định của đề tài.
+
+\textbf{Wilcoxon signed-rank}~\cite{wilcoxon1945}. Kiểm định này dùng khi hai mẫu ghép cặp theo seed. Với mỗi
+seed $s$, lấy hiệu $D_s = HV_A(s) - HV_B(s)$, bỏ các hiệu bằng 0, xếp hạng các $|D_s|$, rồi cộng hạng của các
+hiệu dương:
+\begin{equation}
+  W^{+} = \sum_{s:\ D_s > 0} \operatorname{rank}\big(|D_s|\big)
+\end{equation}
+Khi hai cấu hình dùng chung seed, chúng có cùng quần thể ban đầu nếu cờ khởi tạo giống nhau. Kiểm định ghép cặp
+tận dụng được điều đó nên mạnh hơn rank-sum. Đề tài dùng signed-rank để kiểm tra lại các kết luận của rank-sum.
+
+\textbf{Quy ước kết luận.}
+\begin{itemize}
+  \item Một cấu hình được nói là tốt hơn trên một instance khi $p < 0.05$ và HV trung bình cao hơn. Nếu
+        $p \ge 0.05$ thì ghi là ``chưa có ý nghĩa thống kê'', không ghi là ``bằng nhau''.
+  \item Bảng tổng hợp đếm số instance thắng, hoà và thua theo quy ước trên, ví dụ ``10/10 instance''.
+  \item Các so sánh được làm trên nhiều instance và nhiều cặp cấu hình nhưng \textbf{chưa hiệu chỉnh cho đa so
+        sánh}. Nếu áp hiệu chỉnh Bonferroni cho 10 instance thì ngưỡng là 0.005. Ở những chỗ quan trọng, báo cáo
+        ghi rõ p-value để người đọc tự đối chiếu.
+  \item Với $n$ seed cố định, p-value của rank-sum không thể nhỏ hơn một mức tối thiểu: khoảng
+        $1.6 \cdot 10^{-4}$ với $n = 10$ và $6.3 \cdot 10^{-8}$ với $n = 20$. Nếu nhiều instance cùng cho đúng
+        p-value này, nghĩa là ở mọi seed hai cấu hình tách hẳn nhau.
+\end{itemize}

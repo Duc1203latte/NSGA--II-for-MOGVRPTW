@@ -1,0 +1,107 @@
+\chapter{Kết luận và hướng phát triển}
+\label{ch:ketluan}
+
+\section{Kết luận}
+
+Báo cáo giải bài toán định tuyến xe xanh ba mục tiêu có khung thời gian của Li và cộng sự~\cite{li2025} bằng NSGA-II
+kèm các cải tiến. Nhóm dùng bài báo làm nguồn mô hình, dữ liệu và mốc so sánh, nhưng không coi số của bài báo là đáp
+án. Các kết quả chính được tóm tắt dưới đây.
+
+\subsection{Về mô hình}
+
+\begin{itemize}
+  \item Nhóm phát hiện và sửa các lỗi trong bài báo (mục~\ref{sec:loi-bai-bao}). Nặng nhất là công thức $\psi(v)$ sai
+        bậc, làm khí thải âm. Nhóm cũng ghi lại hai chỗ bài báo tự mâu thuẫn: hệ số phát thải ngầm định khác nhau giữa
+        hai chỗ, và min $f_2$ giảm khi thêm khách.
+  \item Nhóm tự chốt các chỗ bài báo không nói rõ, mỗi chỗ đều có lý do (mục~\ref{sec:gia-dinh}). Hai lựa chọn ảnh
+        hưởng mạnh nhất là cách cắt tuyến \code{capacity\_time} (trên C102-25, hoán vị ngẫu nhiên có $f_1$ giảm từ
+        25\,658 xuống 5\,022) và tính hài lòng tại giờ đến, vì nếu tính tại giờ bắt đầu phục vụ thì $f_3$ gần như luôn
+        bằng 1.
+  \item Do $f_2$ tỉ lệ với quãng đường, bài toán thực chất chỉ có khoảng hai chiều độc lập: tương quan $f_1$--$f_2$ là
+        0.60 đến 0.98 ở 25 và 50 khách (mục~\ref{sec:cau-truc-muc-tieu}). Cho vận tốc thay đổi theo giờ mà mọi xe vẫn
+        rời kho cùng lúc thì chưa đủ để tách $f_2$ khỏi $f_1$; chỉ khi giờ rời kho thay đổi theo tuyến thì $f_1$ và
+        $f_2$ mới đánh đổi nhau thật (Chương~\ref{ch:vantoc}).
+\end{itemize}
+
+\subsection{Về thuật toán}
+
+\begin{itemize}
+  \item NSGA-II của nhóm dùng lai ghép OX, đột biến theo xác suất và loại cá thể trùng. Các lựa chọn này khác bài báo
+        và đều được chọn bằng thí nghiệm (mục~\ref{sec:kq-lua-chon}).
+  \item Ablation năm nhóm cải tiến (mục~\ref{sec:kq-ablation}) cho thấy khởi tạo thông minh (I) đóng góp nhiều nhất và
+        không tốn thêm lần đánh giá nào. Polish (P) luôn tăng HV với chi phí khoảng 5\%. Đa dạng SDE (D) giúp ít. Pc/Pm
+        thích nghi (A) không giúp. Tìm kiếm cục bộ (L) thua khi so cùng số lần đánh giá.
+  \item Cấu hình cuối của Phần I là \IDP{}. Nó hơn NSGA-II gốc có ý nghĩa trên 10/10 instance ở 200 thế hệ và 7/10 ở
+        1000 thế hệ.
+  \item Phần II thêm lai ghép giữ nguyên tuyến BCRC, tạo thành cấu hình cuối \textbf{\IDPB{}}. Cấu hình này hơn NSGA-II
+        gốc có ý nghĩa trên \textbf{10/10 instance ở cả hai ngân sách}, và hơn \IDP{} trên 10/10 instance ở 200 thế hệ,
+        với cùng số lần đánh giá. Đổi lại, nó mất một phần $f_3$ trên các instance R và RC, và cho front ít điểm hơn
+        trên C102.
+  \item Ba hướng khác ở Phần II không được giữ: tìm kiếm cục bộ giữa các xe (thua khi so cùng số lần đánh giá),
+        archive lớn hơn quần thể (không đổi gì) và DP định kỳ (không giữ được phần lợi của DP ở mọi lần chấm).
+  \item Các cải tiến vẫn có tác dụng khi đổi mô hình: với vận tốc theo giờ trên case29, \IDPB{} hơn NSGA-II gốc và hơn
+        \IDP{} ở cả năm thí nghiệm (Chương~\ref{ch:vantoc}).
+  \item Khi thời gian bị nhiễu (Chương~\ref{ch:doben}), lời giải của \IDP{} và \IDPB{} trên C102 mất nhiều hơn NSGA-II
+        gốc vì xếp lịch sát khung giờ, nhưng vẫn rẻ hơn nhiều sau khi nhiễu. Trên R và RC, \IDPB{} bền hơn NSGA-II gốc.
+        Thứ hạng giữa các cấu hình theo $f_1$ không đổi dưới nhiễu.
+\end{itemize}
+
+\subsection{Về so sánh với bài báo}
+
+Ở 200 thế hệ, mức tăng HV của \IDPB{} so với NSGA-II của nhóm lớn hơn mức INSGA-III tăng so với NSGA-II trong bài báo,
+trên 10/10 instance. Tuy vậy, hai bên giải hai mô hình khác nhau và chuẩn hoá HV khác nhau, nên nhóm chỉ đặt số cạnh
+nhau, không kết luận ``tốt hơn bài báo''.
+
+\section{Bài học về cách làm thực nghiệm}
+
+\begin{itemize}
+  \item \textbf{Kiểm bộ giải mã trước.} Bộ giải mã sai vẫn cho ra số trông hợp lý. Test tính tay đã bắt được một lỗi
+        gõ mà dữ liệu case29 không thể làm lộ ra.
+  \item \textbf{So ở cùng chi phí.} L và tìm kiếm cục bộ giữa các xe đều thắng khi so cùng số thế hệ nhưng thua khi so
+        cùng số lần đánh giá. Nếu chỉ so theo thế hệ, nhóm đã giữ hai cải tiến không đáng chi phí.
+  \item \textbf{HV phụ thuộc cách chuẩn hoá.} Cùng các lần chạy trên RC201-100, BCRC thắng rõ trong một thí nghiệm
+        ($p = 0.005$) nhưng không có ý nghĩa trong thí nghiệm khác ($p = 0.55$), chỉ vì thêm NSGA-II gốc làm khoảng
+        chuẩn hoá rộng ra. Khi một cải tiến đổi mục tiêu này lấy mục tiêu kia, phải xem từng mục tiêu chứ không chỉ
+        xem HV.
+  \item \textbf{Đếm đúng đơn vị.} Front case29 trông như lấp đầy quần thể (77.8/80 cá thể), nhưng thực ra chỉ có 23.8
+        lời giải khác nhau. Giả thuyết dẫn tới thí nghiệm archive sai ngay từ căn cứ.
+  \item \textbf{Kiểm tra tái lập.} Chạy lại trên máy khác cho kết quả trùng từng seed với mọi cấu hình có số thế hệ
+        cố định. Riêng các phép so cùng thời gian thì đổi kết luận theo máy, nên chỉ là bằng chứng phụ.
+  \item \textbf{Giá trị danh định chưa đủ.} Lời giải tốt nhất trên giấy thường là lời giải sát khung giờ nhất, và cũng
+        là lời giải mất nhiều nhất khi có trễ. Đánh giá lại dưới nhiễu rẻ (không phải tối ưu lại) mà cho thêm một góc
+        nhìn mà HV không có.
+\end{itemize}
+
+\section{Hướng phát triển}
+
+Mỗi hướng dưới đây xuất phát từ một kết quả đã có trong báo cáo.
+
+\begin{table}[H]
+  \centering
+  \caption{Hướng phát triển và căn cứ}
+  \label{tab:huong-phat-trien}
+  \begin{tabularx}{\textwidth}{|>{\raggedright\arraybackslash}p{4.6cm}|Y|}
+    \hline
+    \textbf{Hướng} & \textbf{Căn cứ} \\ \hline
+    Loại trùng theo bộ tuyến hoặc theo vector mục tiêu, thay vì theo hoán vị &
+    Front case29 có 77.8 cá thể nhưng chỉ 23.8 lời giải khác nhau (mục~\ref{sec:archive}); nhiều hoán vị khác nhau cho
+    cùng một bộ tuyến. \\ \hline
+    Chạy đối chứng luật rời kho muộn nhất với vận tốc hằng &
+    Chưa tách được phần cải thiện do luật và phần do vận tốc (Chương~\ref{ch:vantoc}). \\ \hline
+    Cho giờ rời kho là biến quyết định &
+    Chỉ khi giờ rời thay đổi theo tuyến thì $f_1$ và $f_2$ mới đánh đổi nhau (Chương~\ref{ch:vantoc}). \\ \hline
+    BCRC chèn lại khách có xét khung giờ &
+    \IDPB{} mất một phần $f_3$ trên R và RC (mục~\ref{sec:idpb}). \\ \hline
+    Tinh chỉnh kích thước quần thể, Pc, Pm cho cấu hình cuối &
+    Mọi tham số này đang lấy theo bài báo; 200 thế hệ chưa hội tụ (mục~\ref{sec:kq-baseline}). \\ \hline
+    Mô hình hoá giờ đóng cửa kho &
+    Xe về muộn hiện không bị phạt; Solomon 100 khách vẫn cần quá số xe cho phép (mục~\ref{subsec:cat-tuyen}). \\ \hline
+    Vận tốc theo giờ trên Solomon, các kịch bản thời tiết khác, độ dài ô khác &
+    Thí nghiệm hiện chỉ có case29, trời nắng, ô 15 phút (Chương~\ref{ch:vantoc}). \\ \hline
+    Nhiễu tương quan hoặc lệch về phía muộn; tối ưu bền vững &
+    Lời giải sát khung giờ của các cải tiến mất nhiều hơn khi có trễ trên C102 (Chương~\ref{ch:doben}). \\ \hline
+    Thêm instance &
+    Kết luận hiện dựa trên chín instance Solomon và một case thực tế; một số khác biệt chỉ có ý nghĩa ở một vài
+    instance. \\ \hline
+  \end{tabularx}
+\end{table}
