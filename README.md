@@ -41,8 +41,8 @@ Ba mục tiêu này xung đột nhau nên đầu ra không phải một lời gi
 | 1 | 5/11 – 11/11 | Test decoder, NSGA-II baseline, bộ đo | 1 | xong (13/11) |
 | 2 | 12/11 – 18/11 | Bốn nhánh cải tiến | 3 | xong, merge vào `main` 26–27/11 |
 | 3 | 19/11 – 25/11 | Merge, ablation, tuning | 3 | xong (27/11), xem mục "Kết quả giai đoạn 3" |
-| 4 | 26/11 – 2/12 | Chạy đầy đủ, báo cáo, slide | 4 | thí nghiệm và hình xong (27/11), xem mục "Kết quả giai đoạn 4"; báo cáo, slide đang làm |
-| Thêm | 30/11 – 5/12 | Làm thêm sau giai đoạn 4 (hạn nộp nới tới 5/12) | 4 | đang làm, xem mục "Làm thêm sau giai đoạn 4" ở cuối file |
+| 4 | 26/11 – 2/12 | Chạy đầy đủ, báo cáo, slide | 4 | thí nghiệm và hình xong (27/11), chạy lại với cấu hình cuối I+D+P+B (10/12), xem mục "Kết quả giai đoạn 4"; báo cáo LaTeX ở `docs/bao_cao/` (11/12), slide đang làm |
+| Thêm | 30/11 – 5/12 | Làm thêm sau giai đoạn 4 (hạn nộp nới tới 5/12) | 4 | xong: TV2, TV3, TV4 đã merge; BCRC của TV3 vào cấu hình cuối; TV1 xong thử nghiệm độ bền (11/12). Xem mục "Làm thêm sau giai đoạn 4" ở cuối file |
 
 ## Phân công
 
@@ -309,6 +309,7 @@ src/
     route_ls.py        (TV2, làm thêm) relocate, swap, 2-opt* giữa hai xe
     tv2_hooks.py       lớp dán: gắn ba file trên vào nsga2.run
     diversity.py       D  (TV3) SDE / kNN density thay crowding, external archive
+    route_crossover.py B  (TV3, làm thêm) lai ghép giữ nguyên tuyến BCRC; thuộc cấu hình cuối I+D+P+B
     dp_split.py        P  (TV4) split tối ưu bằng quy hoạch động; polish, every_eval, periodic
     adaptive.py        A  (TV4) Pc/Pm thích nghi (đã tắt trong cấu hình cuối)
   # Tầng 4: đo và chạy thí nghiệm
@@ -357,8 +358,9 @@ hết chỗ code khác baseline.
 |---|---|
 | 2 (cải tiến từng nhánh) | `tv2_report.md`, `tv2_results/`, `tv3_report_section.md`, `TV3_BaoCao_Diversity.docx`, `tv4_results.md`, `tv4_report_section.md`, `figures/tv4/` |
 | 3 (merge, ablation) | `tv2_integration.md`, `tv2_merge_playbook.md`, `tv4_integration.md`, `ablation_results.md` (.pdf) |
-| 4 (kết quả cuối) | `final_results.md` (.pdf), `figures/final/` (kèm `captions.md`) |
-| Làm thêm | `tv2_extra_results.md`, `tv2_extra/`, `tv4_time_speed.md`, `tv4_periodic_dp.md`, `figures/tv4/time_speed.png` |
+| 4 (kết quả cuối) | **`final_results_idpb.md`, `figures/final_idpb/`** (cấu hình cuối I+D+P+B, 10/12); bản cũ I+D+P giữ nguyên ở `final_results.md` (.pdf), `figures/final/` (cả hai thư mục hình kèm `captions.md`) |
+| Làm thêm | `tv2_extra_results.md`, `tv2_extra/`, `tv3_extra_results.md`, `tv3_extra/`, `tv4_time_speed.md`, `tv4_periodic_dp.md`, `figures/tv4/time_speed.png` |
+| Báo cáo nộp | **`bao_cao/`**: mã nguồn LaTeX (`main.tex`, `chapters/`, `refs.bib`, `hinh/`) và `main.pdf`; hình kết quả lấy thẳng từ `figures/` |
 
 ## Dữ liệu
 
@@ -834,6 +836,8 @@ Số liệu đầy đủ, bảng HV/IGD từng cấu hình và lệnh tái hiệ
 | L, `local_search` | **tắt** | so cùng số thế hệ thì có ích, nhưng tốn 3.4–7.8 lần số lần đánh giá; so **cùng số lần đánh giá** thì thua việc cho thuật toán chạy thêm thế hệ ở 3/4 instance |
 
 **Cấu hình cuối cho giai đoạn 4: I + D + P, tắt A và L**, khoảng 1.05 lần số lần đánh giá của baseline.
+*(Cập nhật 10/12: sau phần làm thêm, cấu hình cuối đổi thành **I + D + P + B**, thêm lai ghép BCRC của TV3, cùng
+số lần đánh giá với I + D + P; xem mục "Kết quả giai đoạn 4" và phần kết quả của TV3.)*
 Nếu cần báo cấu hình mạnh nhất theo số thế hệ cố định (như cách bài báo so), thì đó là I + L + D + P, nhưng
 phải ghi rõ nó tốn 3.4–7.7 lần số lần đánh giá.
 
@@ -881,10 +885,39 @@ hình cuối bằng ghi đè, ví dụ:
 
   Bản đầy đủ cho cả 10 instance là `scripts/final_runs.py` (mục dưới).
 
-## Kết quả giai đoạn 4: chạy đầy đủ và so với bài báo (27/11)
+## Kết quả giai đoạn 4: chạy đầy đủ và so với bài báo (27/11, cập nhật 10/12)
 
-Số liệu đầy đủ ở **`docs/final_results.md`** (bản PDF: `docs/final_results.pdf`), hình ở
-`docs/figures/final/` kèm chú thích trong `captions.md`. Mục này chỉ ghi cách làm và kết luận chính.
+**Cấu hình cuối hiện tại là I+D+P+B** (10/12). Số liệu đầy đủ ở **`docs/final_results_idpb.md`**, hình ở
+`docs/figures/final_idpb/`. Bản 27/11 với cấu hình cuối I+D+P giữ nguyên ở `docs/final_results.md` (bản PDF:
+`docs/final_results.pdf`), hình ở `docs/figures/final/`; các mục "Cách làm" và "Kết luận chính" bên dưới là của
+bản 27/11. Mục này chỉ ghi cách làm và kết luận chính.
+
+### Cập nhật 10/12: cấu hình cuối I+D+P+B
+
+I+D+P+B = I+D+P cộng lai ghép giữ nguyên tuyến BCRC (`route_crossover`, `p_route` = 0.5) của TV3. Các run cũ
+của baseline, I+D+P, I+L+D+P giữ nguyên; HV và IGD tính lại vì chuẩn hoá và reference set gộp mọi cấu hình trong
+cùng thí nghiệm (ví dụ HV baseline C102-25 ở 200 thế hệ: 0.865 thành 0.838).
+
+- **I+D+P+B hơn NSGA-II gốc có ý nghĩa trên 10/10 instance ở cả 200 và 1000 thế hệ** (HV và IGD, p < 0.005);
+  I+D+P chỉ đạt 7/10 ở 1000 thế hệ.
+- **So với I+D+P, cùng seed, cùng số lần đánh giá:** HV cao hơn trên 10/10 instance ở 200 thế hệ (p < 0.001),
+  7/10 ở 1000 thế hệ (không có ý nghĩa: R201-25, R201-50, RC201-100).
+- **Đổi lại một phần f3 trên R và RC:** f2 nhỏ nhất giảm trên mọi instance (R201-100: 1127 → 686 kg ở 1000 thế
+  hệ), nhưng f3 lớn nhất giảm có ý nghĩa trên R201-50, R201-100 ở 1000 thế hệ (R201-100: 0.851 → 0.764). Trên
+  C102, f3 không giảm.
+- **Chi phí:** cùng số lần đánh giá với I+D+P; thời gian 1.2–1.6 lần (đo có đối chứng của TV3).
+- **So với bài báo:** mức tăng HV so với NSGA-II của chính mình lớn hơn mức INSGA-III tăng so với NSGA-II của bài
+  báo trên 10/10 instance ở 200 thế hệ. case29: f1 nhỏ nhất 2133 (200 thế hệ) so với 2262 của INSGA-III. Vẫn chỉ
+  đặt cạnh, không kết luận "tốt hơn bài báo".
+
+Chạy lại (thêm I+D+P+B vào hai thí nghiệm sẵn có, seed đã có thì bỏ qua):
+
+```powershell
+python -m scripts.final_runs run --exp final_g200 --seeds 0-19 --configs baseline,IDP,IDPB,ILDP
+python -m scripts.final_runs run --exp final_g1000 --seeds 0-9 --configs baseline,IDP,IDPB --set nsga2.n_gen=1000
+python -m scripts.final_runs summarize final_g200 final_g1000
+python -m scripts.plot_final
+```
 
 ### Cách làm
 
@@ -917,7 +950,8 @@ python -m scripts.plot_final
 - **So với bài báo, chỉ đặt cạnh, không kết luận "tốt hơn bài báo":**
   - Mức tăng HV của nhóm so với NSGA-II của chính mình cùng chiều với mức INSGA-III tăng so với NSGA-II
     trong bài báo, và lớn hơn trên 7/10 instance. Hai bên chuẩn hoá HV khác nhau nên không so số HV trực tiếp.
-  - f1 của nhóm thấp hơn bài báo 2–30 lần trên Solomon. Nguyên nhân chính là mô hình khác: cách cắt tuyến
+  - f1 của nhóm thấp hơn bài báo trên Solomon: 2–6 lần so với INSGA-III, 4–26 lần so với cột NSGA-II của bài
+    báo (I+D+P). Nguyên nhân chính là mô hình khác: cách cắt tuyến
     `capacity_time` mở thêm xe để tránh đến muộn, nên tiền phạt F4 nhỏ hơn nhiều.
   - case29 so được sát nhất: f1 nhỏ nhất của nhóm (2224) ngang INSGA-III (2262). f2 nhỏ nhất của nhóm (197)
     cao hơn 140.65 của bài báo, đúng chỗ bài báo tự mâu thuẫn về hệ số phát thải. f3 lớn nhất của nhóm 0.931
@@ -1063,6 +1097,63 @@ nào dẫn tới ý đó. Không đặt mục tiêu "phải thắng": thử mà 
   8 xe, bằng số xe tối thiểu theo tải trọng (hình f04), tức lịch giao không có chỗ dư.
 - *Câu hỏi:* lời giải rẻ nhất có phải mong manh nhất không; front của I+D+P có kém bền hơn baseline không.
 
+#### Kết quả TV1 (11/12)
+
+**Báo cáo.** Bản Word được viết lại bằng LaTeX theo quy chuẩn trình bày của trường, ở `docs/bao_cao/` (mở
+`main.tex`, biên dịch XeLaTeX + biber; bản đã biên dịch là `main.pdf`). Cấu trúc: chương 1–2 giới thiệu và cơ sở
+lý thuyết; Phần I (chương 3–8) bài toán gốc và cấu hình I+D+P; Phần II (chương 9–11) cải tiến thêm, cấu hình cuối
+I+D+P+B, vận tốc theo giờ, độ bền; chương 12 kết luận. Số liệu lấy từ các file trong `docs/` và `results/`.
+
+**Vận tốc theo giờ có thêm I+D+P+B** (case29; HV chuẩn hoá trong riêng từng thí nghiệm, nên số baseline và I+D+P
+khác bảng của TV4 ở trên vì giờ chuẩn hoá gộp thêm I+D+P+B).
+
+| Thí nghiệm | baseline | I+D+P | I+D+P+B | p: I+D+P+B / baseline | p: I+D+P+B / I+D+P |
+|---|---|---|---|---|---|
+| vận tốc hằng, 200 thế hệ | 0.612 ± 0.095 | 0.765 ± 0.066 | 0.939 ± 0.090 | <0.001 | <0.001 |
+| theo giờ, 200 thế hệ | 0.557 ± 0.078 | 0.754 ± 0.069 | 0.893 ± 0.093 | <0.001 | <0.001 |
+| theo giờ, rời muộn nhất, 200 thế hệ | 0.366 ± 0.112 | 0.705 ± 0.125 | 0.912 ± 0.140 | <0.001 | <0.001 |
+| vận tốc hằng, 1000 thế hệ | 0.683 ± 0.117 | 0.724 ± 0.080 | 0.916 ± 0.108 | 0.0015 | 0.0009 |
+| theo giờ, 1000 thế hệ | 0.629 ± 0.076 | 0.720 ± 0.101 | 0.885 ± 0.114 | <0.001 | 0.008 |
+
+I+D+P+B hơn cả baseline và I+D+P ở cả năm thí nghiệm. I+D+P so với baseline ở 1000 thế hệ: p = 0.33 (vận tốc
+hằng), 0.049 (theo giờ). Tương quan f1–f2 gộp của I+D+P+B thấp hơn hẳn I+D+P ngay cả khi vận tốc hằng (0.787 so
+với 0.957), tức tương quan phụ thuộc cả hình dạng front thuật toán tìm được; khi so trước và sau đổi mô hình phải
+giữ cùng một cấu hình. Với luật rời muộn nhất, tương quan gộp của I+D+P+B là −0.211.
+
+Chạy lại: dùng đúng các lệnh `tdsp_*` ở phần kết quả TV4, đổi `--configs baseline,IDP` thành
+`--configs baseline,IDP,IDPB` (seed đã có thì bỏ qua).
+
+**Thử nghiệm độ bền** (`scripts/robustness.py`, kết quả ở `results/robust/`, báo cáo chương 11).
+
+- *Cách làm:* lấy front cuối của `final_g1000` (baseline, I+D+P, I+D+P+B; 10 instance; khoảng 17 000 bộ tuyến
+  khác nhau). Thời gian chạy vào khách c và thời gian dỡ hàng tại c nhân với hệ số ngẫu nhiên đều trên
+  [1 − σ, 1 + σ], σ ∈ {0.1, 0.2, 0.3}, 200 lần mô phỏng, mọi lời giải dùng chung một bộ số ngẫu nhiên. Tuyến giữ
+  nguyên nên chỉ F4 (trong f1) và f3 đổi. Kiểm tra: với hệ số 1, mô phỏng cho lại đúng F4, f3 của decoder.
+- *Kết quả* (Δ = mức mất trung bình trên front, σ = 0.2, rank-sum qua 10 seed so với baseline):
+  - **C102-50, C102-100:** front của I+D+P và I+D+P+B mất nhiều hơn baseline ở mọi σ (p ≤ 0.02); C102-100:
+    Δf1 292 so với 117, Δf3 0.075 so với 0.043. Lý do: lời giải của cải tiến rẻ hơn nhờ xếp lịch sát khung giờ.
+    Dù vậy sau khi nhiễu vẫn rẻ hơn nhiều: min f1 của I+D+P+B 4315 → 4669, của baseline 10 396 → 10 497.
+  - **R201-50, R201-100, RC202-50, RC201-100:** I+D+P+B bền hơn baseline (p ≤ 0.023); R201-100 Δf3 0.0025 so
+    với 0.0072. f3 của I+D+P+B trên R/RC thấp hơn, nên ít khách nằm sát mép khung.
+  - **25 khách và case29:** phần lớn không khác có ý nghĩa.
+  - Trong một front, Δf3 tương quan mạnh với f3 danh định (Spearman trung vị 0.75–0.89 tuỳ cấu hình và σ):
+    lời giải càng nhiều khách đúng giờ càng có nhiều thứ để mất.
+  - Thứ hạng giữa ba cấu hình theo f1 không đổi dưới nhiễu ở mọi instance. Theo f3 có hai chỗ đảo trên C102,
+    nơi f3 danh định chỉ chênh dưới 0.01 (C102-25 max f3: I+D+P+B 0.992 → 0.915, baseline 0.985 → 0.919).
+- *Hạn chế:* nhiễu đều, đối xứng, độc lập giữa các chặng; tuyến cố định, không điều phối lại; không có giờ đóng
+  cửa kho; chỉ đánh giá sau tối ưu, chưa tối ưu bền vững.
+
+Chạy lại (cần có `results/final_g1000` với ba cấu hình baseline, IDP, IDPB; khoảng 2.5 phút trên 10 tiến trình):
+
+```powershell
+$env:PYTHONUTF8=1
+python -m scripts.robustness run
+python -m scripts.robustness report > results/robust/report.txt
+python -m scripts.robustness plot     # hình docs/bao_cao/hinh/robust_df3.png
+```
+
+Chạy lại ngày 11/12 từ repo: bốn file CSV trùng hoàn toàn với lần chạy đầu, hình trùng từng byte.
+
 ### TV2: local search giữa các xe
 
 **Việc chính: local search thao tác trực tiếp trên bộ tuyến**, chuyển hoặc đổi khách giữa hai xe (relocate,
@@ -1190,6 +1281,10 @@ cha mẹ, rồi chèn các khách còn lại.
   p < 10⁻⁴) và 3/4 ở 1000 thế hệ, với cùng số lần đánh giá. Thời gian chạy tăng 1.2–1.6 lần.
 - Archive 160/240 không đổi gì. Trên case29, front 77.8/80 chỉ có 23.8 vector mục tiêu khác nhau.
 
+**Quyết định (10/12).** BCRC được đưa vào cấu hình cuối, thành **I+D+P+B**: thắng I+D+P khi so cùng số lần đánh
+giá (khác `route_ls` của TV2, vốn chỉ thắng khi so cùng số thế hệ). Đã chạy I+D+P+B trên đủ 10 instance ở cả hai
+ngân sách, kết quả ở mục "Kết quả giai đoạn 4". Archive lớn để tắt.
+
 ### TV4: vận tốc thay đổi theo giờ trong ngày
 
 **Việc chính: cho vận tốc phụ thuộc giờ**, theo hàm θ(t) của bài Wang 2026 (trời nắng): v = (1 − θ(t)) × 40 km/h,
@@ -1312,7 +1407,8 @@ Chi tiết đầy đủ ở `docs/tv4_time_speed.md` và `docs/tv4_periodic_dp.m
 **Quyết định.**
 
 - Mô hình chính **giữ vận tốc hằng** (để so với bài báo). Vận tốc theo giờ là thí nghiệm riêng trong báo cáo.
-- Cấu hình cuối **giữ I+D+P**, DP vẫn ở chế độ polish.
+- DP vẫn ở chế độ polish. (Lúc đó cấu hình cuối là I+D+P; từ 10/12 là I+D+P+B, và các thí nghiệm `tdsp_*` đã
+  chạy thêm I+D+P+B, xem kết quả ở mục TV1.)
 - Luật `latest_feasible` là một thay đổi mô hình, **nhóm chưa chốt** có đưa vào báo cáo không. Nếu đưa vào thì
   phải gọi đúng là "một luật giờ rời cố định", không phải "xe chọn giờ rời tối ưu", và nên chạy thêm bản đối chứng
   vận tốc hằng + rời muộn nhất (khi vận tốc hằng, giờ rời muộn nhất là ETa − d/v·60) để tách tác dụng của luật khỏi

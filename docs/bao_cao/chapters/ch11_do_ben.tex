@@ -67,8 +67,9 @@ Xu hướng giữ nguyên khi tăng hay giảm $\sigma$; độ lớn $\Delta$ t�
 
 \section{Vì sao hai nhóm instance đi ngược nhau}
 
-\textbf{Lời giải càng sát khung giờ thì càng dễ vỡ.} Trên mọi cấu hình và mọi $\sigma$, $\Delta f_3$ của một lời giải
-tương quan mạnh với $f_3$ danh định của nó (Spearman trung vị khoảng 0.84, từ 0.8 đến 0.9): lời giải có nhiều khách
+\textbf{Lời giải càng sát khung giờ thì càng dễ vỡ.} Trong mỗi front, $\Delta f_3$ của một lời giải
+tương quan mạnh với $f_3$ danh định của nó: Spearman trung vị từ 0.75 đến 0.89 tuỳ cấu hình và $\sigma$ (0.82 đến 0.84
+ở $\sigma = 0.2$); theo instance ở $\sigma = 0.2$ là 0.79 đến 0.88, riêng case29 chỉ 0.58. Lời giải có nhiều khách
 được giao đúng giờ thì có nhiều thứ để mất hơn. Ba dữ kiện sau cùng chỉ về hướng đó.
 
 \begin{itemize}
@@ -87,7 +88,7 @@ tương quan mạnh với $f_3$ danh định của nó (Spearman trung vị kho�
         của nó đến sau $LT$ (nhiều nhất 80\%), nên còn ít thứ để mất.
 \end{itemize}
 
-Với NSGA-II gốc, $\Delta f_3$ còn tương quan với $f_1$ (Spearman trung vị khoảng 0.71): front của nó có những lời giải
+Với NSGA-II gốc, $\Delta f_3$ còn tương quan với $f_1$ (Spearman trung vị 0.71 ở $\sigma = 0.2$): front của nó có những lời giải
 vừa đắt vừa muộn, và chúng mất nhiều. Với \IDP{} và \IDPB{} tương quan này gần như mất (0.13 và $-0.06$).
 
 \section{Thứ hạng có đổi không}
