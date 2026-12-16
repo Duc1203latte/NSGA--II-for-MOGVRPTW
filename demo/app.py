@@ -51,6 +51,8 @@ PRESETS = {
     "I+L+D+P": "ILDP",
     "Tự chọn": None,
 }
+# lời giải vẽ trên bản đồ: tiêu chí -> cột của F (cột 2 là 1 - f3 nên cũng lấy nhỏ nhất)
+CRITS = {"Chi phí nhỏ nhất": 0, "Khí thải nhỏ nhất": 1, "Hài lòng lớn nhất": 2}
 COLORS = {"A": "#257de0", "B": "#c2185b"}          # màu của cấu hình A và B trên mọi biểu đồ
 STATUS_COLORS = {"đúng khung": "#2e7d32", "đến sớm": "#e49b0a", "đến muộn": "#c62828"}
 
@@ -114,7 +116,7 @@ def install_progress_hook() -> None:
     def make_offspring(pop, rank, *args, **kwargs):
         cb = getattr(_tls, "callback", None)
         if cb is not None:
-            cb(rank, getattr(_tls, "last_F", None))
+            cb(pop, rank, getattr(_tls, "last_F", None))
         return orig_mo(pop, rank, *args, **kwargs)
 
     nsga2.rank_and_crowding, nsga2.make_offspring = rank_and_crowding, make_offspring
@@ -137,7 +139,22 @@ def routes_of(res: dict, i: int, inst, cfg: dict) -> list[list[int]]:
     return evaluate_dp(perm, inst, W[i], scales)["routes"]
 
 
-def run_live(name: str, n: int, combo: str, seed: int, n_gen: int, tag: str) -> dict:
+def pick_routes(pop, F, idx, col: int, inst) -> tuple[list[list[int]], list[float]]:
+    """Lời giải tốt nhất theo cột col trong các cá thể idx; trong lúc tiến hoá mọi cá thể cắt bằng split thường."""
+    j = idx[int(np.argmin(F[idx, col]))]
+    d = evaluate_detail([int(x) for x in pop[j]], inst)
+    return d["routes"], [d["f1"], d["f2"], d["f3"]]
+
+
+def snapshot_caption(g, n_gen, routes, f) -> str:
+    when = "kết quả cuối" if g is None else f"thế hệ {g}/{n_gen}"
+    return f"{when} · {len(routes)} xe · f1 = {f[0]:,.1f} CNY · f2 = {f[1]:.2f} kg · f3 = {f[2]:.4f}"
+
+
+def run_live(name: str, n: int, combo: str, seed: int, n_gen: int, tag: str,
+             slots: dict | None = None, crit: str = "Chi phí nhỏ nhất") -> dict:
+    """Chạy NSGA-II trực tiếp. slots (bar, map, caption) là chỗ vẽ tiến độ và bản đồ trong lúc chạy.
+    Mỗi khoảng n_gen/40 thế hệ lưu một ảnh chụp: tuyến của ba lời giải đầu mút trên front hiện tại."""
     key = f"{name}-{n}|{combo}|{seed}|{n_gen}"
     store = live_store()
     if key in store:
@@ -145,31 +162,34 @@ def run_live(name: str, n: int, combo: str, seed: int, n_gen: int, tag: str) -> 
     install_progress_hook()
     inst = get_instance(name, n)
     cfg = config_for(combo, n_gen)
-    bar = st.progress(0.0, text=f"{tag}: {combo_label(combo)}, bắt đầu")
-    chart_slot = st.empty()
-    every = max(1, n_gen // 25)
+    slots = slots or {"bar": st.empty(), "map": st.empty(), "caption": st.empty()}
+    slots["bar"].progress(0.0, text=f"{tag}: {combo_label(combo)}, bắt đầu")
+    every = max(1, n_gen // 40)
     state = {"gen": 0}
+    snaps = []
 
-    def callback(rank, F):
+    def callback(pop, rank, F):
         state["gen"] += 1
         g = state["gen"]
-        bar.progress(min(g / n_gen, 1.0), text=f"{tag}: {combo_label(combo)}, thế hệ {g}/{n_gen}")
-        if F is not None and (g % every == 0 or g == 1):
-            front = np.asarray(F)[np.asarray(rank) == 0]
-            df = pd.DataFrame({"f1 (CNY)": front[:, 0], "f3 hài lòng": 1 - front[:, 2]})
-            chart_slot.altair_chart(
-                alt.Chart(df, title=f"Front hiện tại, thế hệ {g}").mark_circle(size=60, color=COLORS[tag])
-                .encode(x=alt.X("f1 (CNY)", scale=alt.Scale(zero=False)),
-                        y=alt.Y("f3 hài lòng", scale=alt.Scale(zero=False))).properties(height=260),
-                width="stretch")
+        slots["bar"].progress(min(g / n_gen, 1.0), text=f"{tag}: {combo_label(combo)}, thế hệ {g}/{n_gen}")
+        if F is None or not (g == 1 or g % every == 0 or g == n_gen):
+            return
+        F = np.asarray(F)
+        idx = np.flatnonzero(np.asarray(rank) == 0)
+        sols = {c: dict(zip(("routes", "f"), pick_routes(pop, F, idx, col, inst))) for c, col in CRITS.items()}
+        snaps.append({"gen": g, "sols": sols})
+        s = sols[crit]
+        summ, cust, _ = solution_detail(s["routes"], inst)
+        slots["map"].altair_chart(route_map(s["routes"], cust, inst, f"{tag}: {combo_label(combo)} · thế hệ {g}"),
+                                  width="stretch")
+        slots["caption"].caption(snapshot_caption(g, n_gen, s["routes"], s["f"]))
 
     _tls.callback = callback
     try:
         res = nsga2.run(inst, cfg, seed)
     finally:
         _tls.callback = None
-    bar.progress(1.0, text=f"{tag}: {combo_label(combo)}, xong sau {res['wall_time_s']:.1f} giây")
-    chart_slot.empty()
+    slots["bar"].progress(1.0, text=f"{tag}: {combo_label(combo)}, xong sau {res['wall_time_s']:.1f} giây")
 
     front = []
     for i in res["front"]:
@@ -183,6 +203,19 @@ def run_live(name: str, n: int, combo: str, seed: int, n_gen: int, tag: str) -> 
            "runtime_s": round(res["wall_time_s"], 2), "n_evals": int(res["n_evals"]), "front": front,
            "history": {"gens": gens, "fronts": [np.asarray(hist[g]).tolist() for g in gens]},
            "stats": None, "source": "chạy trực tiếp"}
+    Ff = np.array([s["F"] for s in front])
+    final = {}
+    for c, col in CRITS.items():
+        j = int(np.argmin(Ff[:, col]))
+        d = evaluate_routes_detail(front[j]["routes"], inst)
+        final[c] = {"routes": front[j]["routes"], "f": [d["f1"], d["f2"], d["f3"]]}
+    snaps.append({"gen": None, "sols": final})
+    out["snapshots"] = snaps
+    s = final[crit]
+    summ, cust, _ = solution_detail(s["routes"], inst)
+    slots["map"].altair_chart(route_map(s["routes"], cust, inst, f"{tag}: {combo_label(combo)} · kết quả cuối"),
+                              width="stretch")
+    slots["caption"].caption(snapshot_caption(None, n_gen, s["routes"], s["f"]))
     store[key] = out
     return out
 
@@ -261,16 +294,48 @@ def solution_detail(routes, inst) -> tuple[dict, pd.DataFrame, pd.DataFrame]:
     return summary, cust, route_tab
 
 
+def map_scales(inst) -> tuple[alt.Scale, alt.Scale]:
+    """Trục x, y cố định theo toạ độ của instance (thêm 5% lề), để bản đồ không nhảy khi vẽ lại."""
+    lo, hi = inst.coords.min(axis=0), inst.coords.max(axis=0)
+    pad = (hi - lo) * 0.05
+    return (alt.Scale(domain=[lo[0] - pad[0], hi[0] + pad[0]], nice=False),
+            alt.Scale(domain=[lo[1] - pad[1], hi[1] + pad[1]], nice=False))
+
+
+def customer_map(inst, title: str) -> alt.Chart:
+    """Bản đồ trước khi chạy: kho và vị trí khách, kích thước theo nhu cầu."""
+    sx, sy = map_scales(inst)
+    eta, ltb = inst.tw_expected[:, 0], inst.tw_expected[:, 1]
+    et, lt = inst.tw_specified[:, 0], inst.tw_specified[:, 1]
+    cust = pd.DataFrame([{"khách": c, "x": inst.coords[c, 0], "y": inst.coords[c, 1],
+                          "nhu cầu (kg)": float(inst.demand[c]), "dỡ hàng (phút)": float(inst.service_time[c]),
+                          "khung kỳ vọng": f"{fmt_time(eta[c], inst)} – {fmt_time(ltb[c], inst)}",
+                          "khung quy định": f"{fmt_time(et[c], inst)} – {fmt_time(lt[c], inst)}"}
+                         for c in range(1, inst.n + 1)])
+    pts = (alt.Chart(cust).mark_circle(color="#6b7a8f", stroke="white", strokeWidth=1, opacity=0.9)
+           .encode(x=alt.X("x:Q", title="x (km)", scale=sx), y=alt.Y("y:Q", title="y (km)", scale=sy),
+                   size=alt.Size("nhu cầu (kg):Q", legend=None, scale=alt.Scale(range=[40, 260])),
+                   tooltip=["khách", "nhu cầu (kg)", "dỡ hàng (phút)", "khung kỳ vọng", "khung quy định"]))
+    labels = (alt.Chart(cust).mark_text(dx=8, dy=-8, fontSize=10, color="#555")
+              .encode(x="x:Q", y="y:Q", text="khách:N"))
+    depot = inst.coords[0]
+    kho = (alt.Chart(pd.DataFrame({"x": [depot[0]], "y": [depot[1]], "tên": ["Kho"]}))
+           .mark_square(size=220, color="black").encode(x="x:Q", y="y:Q", tooltip=["tên"]))
+    layers = [pts, kho] if inst.n > 50 else [pts, labels, kho]
+    return alt.layer(*layers).properties(title=title, height=460)
+
+
 def route_map(routes, cust: pd.DataFrame, inst, title: str) -> alt.Chart:
     depot = inst.coords[0]
+    sx, sy = map_scales(inst)
     path = []
     for k, r in enumerate(routes, 1):
         seq = [0, *r, 0]
         for o, c in enumerate(seq):
             path.append({"xe": f"xe {k}", "o": o, "x": inst.coords[c, 0], "y": inst.coords[c, 1]})
     lines = (alt.Chart(pd.DataFrame(path)).mark_line(strokeWidth=2, opacity=0.8)
-             .encode(x=alt.X("x:Q", title="x (km)", scale=alt.Scale(zero=False)),
-                     y=alt.Y("y:Q", title="y (km)", scale=alt.Scale(zero=False)),
+             .encode(x=alt.X("x:Q", title="x (km)", scale=sx),
+                     y=alt.Y("y:Q", title="y (km)", scale=sy),
                      detail="xe:N", order="o:Q",
                      color=alt.Color("xe:N", legend=None, scale=alt.Scale(scheme="category20"))))
     pts = (alt.Chart(cust).mark_circle(stroke="white", strokeWidth=1, opacity=1)
@@ -370,12 +435,25 @@ if mode == "Xem kết quả đã chạy":
             continue
         runs[tag] = {**r, "label": f"{tag}: {combo_label(combo)}", "combo": combo}
 else:
-    started = st.button("▶ Chạy", type="primary")
+    c1, c2 = st.columns([1, 3])
+    started = c1.button("▶ Chạy", type="primary")
+    crit = c2.radio("Lời giải vẽ trên bản đồ khi chạy", list(CRITS), horizontal=True, key="crit_live")
     keys = {tag: f"{name}-{n}|{combo}|{seed}|{budget}" for tag, combo in chosen.items()}
-    if started:
-        for tag, combo in chosen.items():
-            run_live(name, n, combo, seed, budget, tag)
     store = live_store()
+    if started or any(k not in store for k in keys.values()):
+        inst_live = get_instance(name, n)
+        slots = {}
+        for col, (tag, combo) in zip(st.columns(len(chosen)), chosen.items()):
+            with col:
+                st.markdown(f"**{tag}: {combo_label(combo)}**")
+                slots[tag] = {"bar": st.empty(), "map": st.empty(), "caption": st.empty()}
+                slots[tag]["map"].altair_chart(customer_map(inst_live, f"{inst_label(name, n)}: kho và khách"),
+                                               width="stretch")
+                slots[tag]["caption"].caption("Di chuột vào khách để xem nhu cầu và khung giờ. Bấm ▶ Chạy để "
+                                              "xem lời giải thay đổi qua các thế hệ.")
+        if started:
+            for tag, combo in chosen.items():
+                run_live(name, n, combo, seed, budget, tag, slots[tag], crit)
     for tag, combo in chosen.items():
         if keys[tag] in store:
             runs[tag] = {**store[keys[tag]], "label": f"{tag}: {combo_label(combo)}", "combo": combo}
@@ -411,8 +489,46 @@ for col, (tag, r) in zip(cols, runs.items()):
         c.metric("f2 nhỏ nhất (kg)", f"{F[:, 1].min():,.2f}")
         d.metric("f3 lớn nhất", f"{1 - F[:, 2].min():.4f}")
 
-tab_front, tab_map, tab_prog, tab_stat = st.tabs(["Front Pareto", "Bản đồ tuyến xe", "Tiến trình qua thế hệ",
-                                                  "Thống kê"])
+has_snaps = all("snapshots" in r for r in runs.values())
+tab_names = ["Front Pareto", "Bản đồ tuyến xe", "Tiến trình qua thế hệ", "Thống kê"]
+if has_snaps:
+    tab_names.insert(2, "Tuyến qua các thế hệ")
+tabs_main = dict(zip(tab_names, st.tabs(tab_names)))
+tab_front, tab_map, tab_prog, tab_stat = (tabs_main[t] for t in ("Front Pareto", "Bản đồ tuyến xe",
+                                                                 "Tiến trình qua thế hệ", "Thống kê"))
+
+if has_snaps:
+    with tabs_main["Tuyến qua các thế hệ"]:
+        crit_r = st.radio("Lời giải", list(CRITS), horizontal=True, key="crit_replay")
+        steps = sorted({(s["gen"] if s["gen"] is not None else 10**9) for r in runs.values() for s in r["snapshots"]})
+        names = {g: ("cuối" if g == 10**9 else str(g)) for g in steps}
+        c1, c2 = st.columns([4, 1])
+        g_sel = c1.select_slider("Thế hệ", options=steps, value=steps[-1], format_func=lambda g: names[g])
+        play_r = c2.button("▶ Phát", key="play_routes")
+        cols = st.columns(len(runs))
+        map_slots = {tag: col.empty() for tag, col in zip(runs, cols)}
+        cap_slots = {tag: col.empty() for tag, col in zip(runs, cols)}
+
+        def draw_routes(g: int) -> None:
+            for tag, r in runs.items():
+                snaps = r["snapshots"]
+                key_g = [(s["gen"] if s["gen"] is not None else 10**9) for s in snaps]
+                j = max(0, int(np.searchsorted(key_g, g, side="right")) - 1)
+                s = snaps[j]["sols"][crit_r]
+                summ, cust, _ = solution_detail(s["routes"], inst)
+                when = "kết quả cuối" if snaps[j]["gen"] is None else f"thế hệ {snaps[j]['gen']}"
+                map_slots[tag].altair_chart(route_map(s["routes"], cust, inst, f"{r['label']} · {when}"),
+                                            width="stretch")
+                cap_slots[tag].caption(snapshot_caption(snaps[j]["gen"], r["n_gen"], s["routes"], s["f"]))
+
+        if play_r:
+            for g in steps:
+                draw_routes(g)
+                time.sleep(0.25)
+        else:
+            draw_routes(g_sel)
+        st.caption("Mỗi ảnh là lời giải tốt nhất theo tiêu chí đã chọn trên front của quần thể ở thế hệ đó. "
+                   "\"Cuối\" là front sau cùng (sau polish nếu bật P), nên có thể khác thế hệ cuối.")
 
 with tab_front:
     df = front_frame(runs)

@@ -284,7 +284,8 @@ thêm thư viện mới thì hỏi cả nhóm trước.
 
 Giao diện để demo khi thuyết trình: chọn instance, cấu hình có sẵn hoặc tick từng cải tiến (I, L, D, P, A, B),
 so sánh hai cấu hình cạnh nhau. Bốn tab: front Pareto, bản đồ tuyến xe (khách tô màu theo đúng khung, đến sớm,
-đến muộn), HV và front qua các thế hệ, thống kê qua các seed.
+đến muộn), HV và front qua các thế hệ, thống kê qua các seed. Khi chạy trực tiếp có thêm tab thứ năm, tuyến qua các
+thế hệ (mô tả ở dưới).
 
 - **Xem kết quả đã chạy:** đọc `demo/data/saved.json.gz`, gồm 154 tổ hợp (4 cấu hình chính × 10 instance, 12
   cấu hình ablation × 4 instance, ở 200 và 1000 thế hệ). Mỗi tổ hợp lấy run có HV trung vị trong thí nghiệm gốc.
@@ -293,6 +294,11 @@ so sánh hai cấu hình cạnh nhau. Bốn tab: front Pareto, bản đồ tuy�
 - **Chạy trực tiếp:** gọi `src.nsga2.run` với cấu hình đã chọn, có thanh tiến độ theo thế hệ. 25 khách, 100 thế hệ
   mất khoảng 6 giây (NSGA-II gốc) đến 11 giây (I+D+P+B) trên máy TV1. Không sửa `src/`: tiến độ lấy bằng cách bọc
   hai hàm `rank_and_crowding` và `make_offspring` trong lúc chạy; đã kiểm cùng seed vẫn ra đúng cùng front.
+  Trước khi bấm chạy, bản đồ hiện kho và vị trí khách (cỡ điểm theo nhu cầu, di chuột xem khung giờ). Trong lúc chạy,
+  khoảng mỗi n_gen/40 thế hệ bản đồ cập nhật tuyến của lời giải tốt nhất trên front hiện tại theo tiêu chí chọn
+  (chi phí nhỏ nhất, khí thải nhỏ nhất hoặc hài lòng lớn nhất). Các ảnh chụp này được giữ lại; sau khi chạy, tab
+  "Tuyến qua các thế hệ" cho kéo hoặc bấm phát để xem lại tuyến thay đổi qua từng mốc thế hệ, mốc cuối là kết quả
+  sau polish.
 - HV trong demo chuẩn hoá theo các run đang xem, không so trực tiếp với số HV trong báo cáo.
 
 Chạy trên máy (streamlit chỉ dùng cho demo, không thêm vào `requirements.txt` gốc):
