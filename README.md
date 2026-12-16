@@ -280,6 +280,33 @@ Lệnh in ra `1810` là môi trường đã sẵn sàng.
 Phiên bản thư viện được ghim cố định trong `requirements.txt` để cả nhóm chạy ra cùng kết quả. Muốn
 thêm thư viện mới thì hỏi cả nhóm trước.
 
+## Demo (Streamlit, 16/12)
+
+Giao diện để demo khi thuyết trình: chọn instance, cấu hình có sẵn hoặc tick từng cải tiến (I, L, D, P, A, B),
+so sánh hai cấu hình cạnh nhau. Bốn tab: front Pareto, bản đồ tuyến xe (khách tô màu theo đúng khung, đến sớm,
+đến muộn), HV và front qua các thế hệ, thống kê qua các seed.
+
+- **Xem kết quả đã chạy:** đọc `demo/data/saved.json.gz`, gồm 154 tổ hợp (4 cấu hình chính × 10 instance, 12
+  cấu hình ablation × 4 instance, ở 200 và 1000 thế hệ). Mỗi tổ hợp lấy run có HV trung vị trong thí nghiệm gốc.
+  File này xuất từ `results/` bằng `python demo/export_results.py`; vì `results/` không lên git nên bản chạy trên
+  mạng chỉ đọc được file xuất. Lúc xuất, tuyến của từng lời giải được dựng lại và kiểm khớp vector mục tiêu đã lưu.
+- **Chạy trực tiếp:** gọi `src.nsga2.run` với cấu hình đã chọn, có thanh tiến độ theo thế hệ. 25 khách, 100 thế hệ
+  mất khoảng 6 giây (NSGA-II gốc) đến 11 giây (I+D+P+B) trên máy TV1. Không sửa `src/`: tiến độ lấy bằng cách bọc
+  hai hàm `rank_and_crowding` và `make_offspring` trong lúc chạy; đã kiểm cùng seed vẫn ra đúng cùng front.
+- HV trong demo chuẩn hoá theo các run đang xem, không so trực tiếp với số HV trong báo cáo.
+
+Chạy trên máy (streamlit chỉ dùng cho demo, không thêm vào `requirements.txt` gốc):
+
+```powershell
+pip install streamlit==1.68.0
+streamlit run demo/app.py
+```
+
+Đưa lên mạng: share.streamlit.io, đăng nhập GitHub, *Create app*, chọn repo này, nhánh `main`, file
+`demo/app.py`, Python 3.11 trong *Advanced settings*. Streamlit Cloud đọc `demo/requirements.txt` cạnh `app.py`.
+Máy chủ miễn phí yếu hơn laptop: khi demo trên link, chạy trực tiếp với 25 khách hoặc case29, còn 100 khách thì
+dùng phần xem kết quả đã chạy.
+
 ## Cấu trúc thư mục và luồng chạy
 
 Cập nhật 9/12, sau khi merge phần làm thêm của TV2 và TV4.
@@ -317,6 +344,7 @@ src/
   runner.py            run_config (chạy nhiều seed, lưu .pkl), analyze (bảng HV/IGD, rank-sum), MODEL_KEYS
 scripts/               script chạy thí nghiệm, vẽ hình, kiểm tra; chạy bằng python -m scripts.<tên>
 tests/                 pytest; test_decoder.py là cổng kiểm tra mục 6
+demo/                  giao diện demo Streamlit (app.py), dữ liệu đã xuất (data/saved.json.gz); xem mục "Demo"
 docs/                  báo cáo từng giai đoạn và từng thành viên; xem bảng bên dưới
 results/               kết quả thô (.pkl, .csv), không đưa lên git
 ```

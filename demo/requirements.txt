@@ -1,0 +1,10 @@
+# Thư viện cho demo Streamlit (demo/app.py). Streamlit Cloud đọc file này vì nó nằm cạnh app.py.
+# Các thư viện của repo giữ đúng phiên bản trong requirements.txt gốc; streamlit chỉ dùng cho demo.
+matplotlib==3.11.2
+numpy==2.4.6
+pandas==3.1.0
+pymoo==0.6.2
+PyYAML==6.0.3
+scipy==1.17.1
+vrplib==2.2.0
+streamlit==1.68.0
